@@ -18,8 +18,26 @@ enum SevenZip {
     ]
 
     static var toolURL: URL? {
-        Bundle.main.url(forResource: "7zz", withExtension: nil)
+        let bundled = Bundle.main.url(forResource: "7zz", withExtension: nil)
             ?? Bundle.main.url(forResource: "7zz", withExtension: "")
+        if let bundled {
+            // 旧版本安装包里的 7zz 可能丢了执行位（复制/解压时权限被抹掉），
+            // 先尝试就地恢复，恢复不了再退回系统 PATH 中安装的 7zz。
+            if !FileManager.default.isExecutableFile(atPath: bundled.path) {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bundled.path)
+            }
+            if FileManager.default.isExecutableFile(atPath: bundled.path) { return bundled }
+        }
+        return findInPATH()
+    }
+
+    private static func findInPATH() -> URL? {
+        let paths = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
+        for directory in paths {
+            let candidate = URL(fileURLWithPath: directory).appendingPathComponent("7zz")
+            if FileManager.default.isExecutableFile(atPath: candidate.path) { return candidate }
+        }
+        return nil
     }
 
     static func isArchive(_ url: URL) -> Bool {

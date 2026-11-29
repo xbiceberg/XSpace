@@ -18,6 +18,23 @@ enum MousecapeThemes {
 
     static func ensureDirectory() {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        installBundledThemes()
+    }
+
+    /// 随应用附带的主题在首次打开光标设置页（或加载列表）时复制到用户目录，
+    /// 之后与用户自己导入的 .cape 一样管理；同名文件不覆盖用户的修改。
+    private static func installBundledThemes() {
+        guard let bundled = Bundle.main.resourceURL?.appendingPathComponent("Capes", isDirectory: true),
+              let files = try? FileManager.default.contentsOfDirectory(
+                  at: bundled,
+                  includingPropertiesForKeys: nil,
+                  options: [.skipsHiddenFiles]
+              ) else { return }
+        for source in files where source.pathExtension.lowercased() == "cape" {
+            let destination = directory.appendingPathComponent(source.lastPathComponent)
+            guard !FileManager.default.fileExists(atPath: destination.path) else { continue }
+            try? FileManager.default.copyItem(at: source, to: destination)
+        }
     }
 
     static func loadAll() -> [MousecapeTheme] {
@@ -127,6 +144,8 @@ enum MousecapeThemes {
 
     /// 首次启动时按用户设置恢复上次应用的主题
     static func autoApplyIfNeeded() {
+        // 启动时就把随包主题放进用户目录，设置页打开前也能被自动应用选中
+        ensureDirectory()
         guard AppSettings.mousecapeAutoApply,
               let path = AppSettings.mousecapeThemePath,
               FileManager.default.fileExists(atPath: path) else { return }

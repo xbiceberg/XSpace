@@ -20,8 +20,11 @@ cp "$CORE/NOTICE.md" "$APP/Contents/Resources/Mousecape-NOTICE.txt"
 chmod +x "$APP/Contents/Resources/7zz"
 mkdir -p "$APP/Contents/Resources/sevenzip"
 cp "$ROOT"/Assets/sevenzip/*.png "$APP/Contents/Resources/sevenzip/"
+cp "$ROOT"/Assets/sevenzip/*.ico "$APP/Contents/Resources/sevenzip/"
 mkdir -p "$APP/Contents/Resources/FileIcons"
 cp "$ROOT"/Assets/FileIcons/*.png "$APP/Contents/Resources/FileIcons/"
+mkdir -p "$APP/Contents/Resources/Capes"
+cp "$ROOT"/Resources/Capes/*.cape "$APP/Contents/Resources/Capes/"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 # 7-Zip 弹窗的独立 Dock 图标助手：独立进程才能在 Dock 中单独出现一个 7-Zip 图标
@@ -30,7 +33,7 @@ HELPER="$APP/Contents/Resources/SevenZipDock.app"
 mkdir -p "$HELPER/Contents/MacOS" "$HELPER/Contents/Resources"
 swiftc -O "$HELPER_SRC/main.swift" -o "$HELPER/Contents/MacOS/SevenZipDock"
 cp "$HELPER_SRC/Info.plist" "$HELPER/Contents/Info.plist"
-cp "$ROOT/Assets/sevenzip/RAR.png" "$HELPER/Contents/Resources/SevenZipDock.png"
+cp "$ROOT/Assets/FileIcons/7z.png" "$HELPER/Contents/Resources/SevenZipDock.png"
 printf 'APPL????' > "$HELPER/Contents/PkgInfo"
 
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true

@@ -5,12 +5,14 @@ import AppKit
 
 enum SevenZipIcon {
     static func image(_ name: String) -> NSImage? {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "sevenzip"),
+        // 7z 使用随包提供的多尺寸 ICO，其余菜单图标继续用 PNG
+        let ext = name == "7z" ? "ico" : "png"
+        guard let url = Bundle.main.url(forResource: name, withExtension: ext, subdirectory: "sevenzip"),
               let image = NSImage(contentsOf: url) else { return nil }
         image.size = NSSize(width: 16, height: 16)
         return image
     }
-    static var archive: NSImage? { image("RAR") }
+    static var archive: NSImage? { image("7z") ?? image("RAR") }
     static var add: NSImage? { image("Add") }
     static var extract: NSImage? { image("Extract") }
     static var extractTo: NSImage? { image("ExtractTo") }
