@@ -451,6 +451,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     private var isPathBarEditing = false
     private var inlineRenameField: InlineRenameField?
     private var inlineRenameURL: URL?
+    /// 列表视图编辑时暂时隐藏的原始文件名标签，避免与输入框文字重影
+    private var inlineRenameOriginalLabel: NSTextField?
     /// 重命名框固定顶边与宽度；输入文字变化时只调整高度，保持与原文件名重叠
     private var inlineRenameTop: CGFloat = 0
     private var inlineRenameLeft: CGFloat = 0
@@ -1616,6 +1618,9 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         inlineRenameLeft = anchor.frame.minX
         inlineRenameWidth = anchor.frame.width
         inlineRenameFont = anchor.font
+        // 列表视图只盖住原文件名：隐藏标签，编辑结束后恢复
+        inlineRenameOriginalLabel = anchor.label
+        anchor.label?.isHidden = true
 
         let field = InlineRenameField(frame: anchor.frame)
         field.stringValue = fullName
@@ -1636,6 +1641,9 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             field.cell?.usesSingleLineMode = true
             field.cell?.wraps = false
             field.cell?.isScrollable = true
+            // 带边框的 NSTextFieldCell 会把文字区域缩小 2~5pt，列表单行文字会被裁掉；
+            // 列表视图改用无边框单元格（边框由 layer 画），文字位置与原文件名完全一致。
+            field.isBezeled = false
         } else {
             // 图标模式：多行显示完整名字（可覆盖下方图标），不再单行横向滚动
             field.cell?.usesSingleLineMode = false
@@ -1664,22 +1672,24 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     /// 找到“文件名”在哪个视图里、放在什么位置
-    private func renameAnchor(for itemIndex: Int) -> (container: NSView, frame: NSRect, font: NSFont, alignment: NSTextAlignment, textHeight: CGFloat)? {
+    private func renameAnchor(for itemIndex: Int) -> (container: NSView, frame: NSRect, font: NSFont, alignment: NSTextAlignment, textHeight: CGFloat, label: NSTextField?)? {
         if viewMode == .list {
             // 列可能被用户拖动重排，按标识找“名称”列，别假定它始终是第 0 列
             let nameColumn = tableView.tableColumns.firstIndex { $0.identifier.rawValue == "name" } ?? 0
             guard let cell = tableView.view(atColumn: nameColumn, row: itemIndex, makeIfNecessary: true) as? NSTableCellView,
                   let text = cell.textField else { return nil }
             let font = text.font ?? NSFont.systemFont(ofSize: 13)
-            // 输入框收紧到文字宽度（与资源管理器一致），超长名称再靠横向滚动
+            // 输入框收紧到文字宽度（与资源管理器一致），超长名称再靠横向滚动。
+            // 高度和纵向位置直接沿用原文件名标签，保证文字不裁切、不上下错位。
             let name = displayedItems[itemIndex].displayName
             let textWidth = (name as NSString).size(withAttributes: [.font: font]).width
             let width = min(text.frame.width, max(90, textWidth + 16))
             let frame = NSRect(x: text.frame.minX - 2,
-                               y: text.frame.minY - 1,
+                               y: text.frame.minY,
                                width: width,
-                               height: max(20, text.frame.height + 2))
-            return (cell, frame, font, .left, frame.height)
+                               height: text.frame.height)
+            // textHeight = 0 表示列表单行模式：使用 NSTextFieldCell 默认文字区域
+            return (cell, frame, font, .left, 0, text)
         }
         guard let iconItem = collectionView.item(at: IndexPath(item: itemIndex, section: 0)) as? IconCollectionViewItem else {
             return nil
@@ -1703,7 +1713,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         // 挂到窗格根视图而不是 collectionView：格子重载不会把输入框盖住，
         // 也能让多出的部分越过滚动视图边界压住下一行图标。
         let fieldFrame = collectionView.convert(fieldFrameInGrid, to: view)
-        return (view, fieldFrame, font, .center, textHeight)
+        return (view, fieldFrame, font, .center, textHeight, nil)
     }
 
     @objc private func inlineRenameCommitted(_ sender: NSTextField) {
@@ -1745,6 +1755,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         let hadFocus = (view.window?.firstResponder as? NSTextView)?.delegate as? NSTextField === field
         inlineRenameField = nil
         inlineRenameURL = nil
+        inlineRenameOriginalLabel?.isHidden = false
+        inlineRenameOriginalLabel = nil
         field.removeFromSuperview()
         if hadFocus {
             let responder: NSResponder = viewMode == .list ? tableView : collectionView
@@ -1758,6 +1770,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         let hadFocus = (view.window?.firstResponder as? NSTextView)?.delegate as? NSTextField === field
         inlineRenameField = nil
         inlineRenameURL = nil
+        inlineRenameOriginalLabel?.isHidden = false
+        inlineRenameOriginalLabel = nil
         field.removeFromSuperview()
         if hadFocus {
             let responder: NSResponder = viewMode == .list ? tableView : collectionView
@@ -2309,6 +2323,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             cell.textField?.stringValue = item.kind
         }
         layoutFileCellText(cell)
+        // 单元格可能被复用：默认恢复标签显示，正在编辑的那一行仍保持隐藏
+        cell.textField?.isHidden = (cell.textField === inlineRenameOriginalLabel)
         return cell
     }
 
@@ -2551,6 +2567,9 @@ private final class TopAlignedTextFieldCell: NSTextFieldCell {
     var textHeight: CGFloat = 0
 
     override func titleRect(forBounds rect: NSRect) -> NSRect {
+        // textHeight = 0 用于列表视图单行重命名：交给系统默认布局，
+        // 与未编辑的文件名标签使用同一文字区域，避免文字被压小/下移。
+        guard textHeight > 0 else { return super.titleRect(forBounds: rect) }
         let height = min(max(1, textHeight), max(1, rect.height - 4))
         // NSTextField 是 flipped 视图：bounds 的 minY 才是顶部。
         // 之前按 maxY 计算会把文字压到框体底部，导致编辑文字与原文件名错开、中间空出一块。
@@ -2561,11 +2580,13 @@ private final class TopAlignedTextFieldCell: NSTextFieldCell {
     }
 
     override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
-        super.edit(withFrame: titleRect(forBounds: rect), in: controlView, editor: textObj, delegate: delegate, event: event)
+        let frame = textHeight > 0 ? titleRect(forBounds: rect) : rect
+        super.edit(withFrame: frame, in: controlView, editor: textObj, delegate: delegate, event: event)
     }
 
     override func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
-        super.select(withFrame: titleRect(forBounds: rect), in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
+        let frame = textHeight > 0 ? titleRect(forBounds: rect) : rect
+        super.select(withFrame: frame, in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
     }
 }
 
