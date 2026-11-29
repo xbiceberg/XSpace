@@ -737,10 +737,11 @@ enum AppSettings {
         }
     }
 
-    /// 启动时自动重新应用上次主题（应对应用光标在重启/注销后失效）
+    /// 启动时自动重新应用上次主题（应对应用光标在重启/注销后失效）。
+    /// 默认开启：应用主题即视为希望长期固定，用户不必再手动勾选。
     static var mousecapeAutoApply: Bool {
         get {
-            guard defaults.object(forKey: mousecapeAutoApplyKey) != nil else { return false }
+            guard defaults.object(forKey: mousecapeAutoApplyKey) != nil else { return true }
             return defaults.bool(forKey: mousecapeAutoApplyKey)
         }
         set { defaults.set(newValue, forKey: mousecapeAutoApplyKey) }
