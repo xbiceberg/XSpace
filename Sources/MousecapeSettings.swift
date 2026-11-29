@@ -12,9 +12,6 @@ struct MousecapeTheme {
 
 /// 光标主题相关工具：目录、解析、启动自动应用
 enum MousecapeThemes {
-    /// 持有登录会话通知的观察 token，避免被 ARC 释放后观察失效。
-    private static var sessionObserver: NSObjectProtocol?
-
     static var directory: URL {
         URL(fileURLWithPath: MousecapeBridge.capesDirectory(), isDirectory: true)
     }
@@ -147,32 +144,21 @@ enum MousecapeThemes {
 
     /// 登录/重启后按用户设置恢复上次应用的主题。
     ///
-    /// macOS 每次登录会用系统默认光标覆盖注册过的自定义光标，而且 WindowServer
-    /// 完全就绪的时机不固定：只应用一次常常会在系统重置之前生效、随后被冲掉。
-    /// 因此在启动后的几个时间点重复应用，确保最终停留在用户选定的主题上。
+    /// 只靠 App 启动后固定延迟应用是不可靠的：LaunchAgent 在登录早期启动，
+    /// 后台 App 从未被激活时 CGSMainConnectionID() 可能还没关联到图形会话，
+    /// 光标注册“静默失败”——表现出来就是必须手动点开 App 才生效。
+    ///
+    /// 参考 Mousecape 的做法，改为安装系统级会话监听（SessionMonitor）：
+    /// 在控制台用户切换（登录/注销/快速切换）、显示器重配置等系统重置光标的
+    /// 时机重新应用主题，并在启动时立即应用一次。监听内部会调用
+    /// NSApplicationLoad() 确保 CGS 连接就绪，因此后台启动也能生效。
     static func autoApplyIfNeeded() {
         // 启动时就把随包主题放进用户目录，设置页打开前也能被自动应用选中
         ensureDirectory()
         guard AppSettings.mousecapeAutoApply,
               let path = AppSettings.mousecapeThemePath,
               FileManager.default.fileExists(atPath: path) else { return }
-        let url = URL(fileURLWithPath: path)
-        // 后台串行队列：避免并发应用同一主题导致光标状态抖动。
-        let queue = DispatchQueue(label: "com.workbuddy.xspace.capeRestore", qos: .utility)
-        // 登录会话激活时再补一次（解锁屏幕 / 重新登录也会触发系统重置光标）。
-        // 必须持有返回的 token，否则 ARC 释放后通知观察会被自动移除。
-        sessionObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: nil
-        ) { _ in
-            queue.async { _ = MousecapeThemes.apply(theme: url) }
-        }
-        // 依次在启动后 0s / 1.5s / 5s / 12s 重应用，覆盖 WindowServer 的就绪窗口。
-        // 每次都重新注册，幂等；最后一次足够晚，能盖住登录阶段的系统重置。
-        for delay in [0.0, 1.5, 5.0, 12.0] {
-            queue.asyncAfter(deadline: .now() + delay) {
-                _ = MousecapeThemes.apply(theme: url)
-            }
-        }
+        MousecapeBridge.startSessionMonitor(withPath: path)
     }
 }
 
@@ -396,6 +382,8 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
             AppSettings.mousecapeThemePath = theme.url.path
             // 应用主题即视为希望长期固定：同时打开启动自动应用，避免重启后丢失。
             AppSettings.mousecapeAutoApply = true
+            // 若会话监听已安装，刷新它记录的主题路径，保证后续系统重置时应用的是最新主题。
+            MousecapeBridge.startSessionMonitor(withPath: theme.url.path)
             updateControls()
         } else {
             Dialog.alert(title: "应用失败", message: "无法应用“\(theme.name)”，请确认该文件是有效的 .cape 主题。")

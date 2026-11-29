@@ -24,6 +24,8 @@ NS_ASSUME_NONNULL_BEGIN
 + (void)setLeftHanded:(BOOL)enabled;
 /// 兼容 Mousecape 的主题目录：~/Library/Application Support/Mousecape/capes
 + (NSString *)capesDirectory;
+/// 启动会话监听（登录 / 用户切换 / 显示器变化后自动重新应用主题），传入当前主题路径
++ (void)startSessionMonitorWithPath:(NSString *)capePath;
 
 @end
 

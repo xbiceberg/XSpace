@@ -10,6 +10,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 # Mousecape 光标核心为 Objective-C 实现，与 Swift 源码一起编译
 swiftc -O -import-objc-header "$ROOT/Sources/XSpace-Bridging-Header.h" -I "$CORE" \
+    -framework SystemConfiguration \
     "$ROOT"/Sources/*.swift "$CORE"/*.m -o "$APP/Contents/MacOS/XSpace"
 cp "$ROOT/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/Assets/XSpace.icns" "$APP/Contents/Resources/XSpace.icns"

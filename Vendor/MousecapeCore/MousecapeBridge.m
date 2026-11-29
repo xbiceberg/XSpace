@@ -9,6 +9,7 @@
 #import "apply.h"
 #import "restore.h"
 #import "MCPrefs.h"
+#import "SessionMonitor.h"
 
 @implementation MousecapeBridge
 
@@ -52,6 +53,10 @@
     NSArray *paths = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES);
     NSString *support = paths.firstObject ?: [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support"];
     return [[support stringByAppendingPathComponent:@"Mousecape"] stringByAppendingPathComponent:@"capes"];
+}
+
++ (void)startSessionMonitorWithPath:(NSString *)capePath {
+    MCStartSessionMonitorWithPath(capePath);
 }
 
 @end
