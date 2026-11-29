@@ -779,6 +779,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         _ = createWindow()
         // 登录项自启：完全隐藏到后台（Dock 最小化区不留窗口缩略图），不抢前台焦点。
         // 手动打开则正常置前。
+        // 光标主题：先于隐藏/置前执行——需要有效的 CGS/WindowServer 连接才能注册光标。
+        // 若先 NSApp.hide(nil) 再应用，后台启动时光标注册可能落到尚不活跃的连接上而静默失败。
+        MousecapeThemes.autoApplyIfNeeded()
+
         let launchedInBackground = CommandLine.arguments.contains("--launch-background")
         if launchedInBackground {
             hideToBackground()
@@ -787,8 +791,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         // 7-Zip 弹窗独立 Dock 图标：监听辅助进程的聚焦请求
         SevenZipDockIcon.install()
-        // 光标主题：用户开启后启动时自动恢复上次应用的 .cape
-        MousecapeThemes.autoApplyIfNeeded()
         // 输入法锁定：参照 LockIME 的 TIS 思路，开启后启动时即恢复锁定目标
         InputSourceLock.shared.start()
 

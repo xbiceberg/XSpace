@@ -112,34 +112,72 @@ BOOL applyCapeForIdentifier(NSDictionary *cursor, NSString *identifier, BOOL res
     return applyCursorForIdentifier(frameCount.unsignedIntegerValue, frameDuration.doubleValue, hotSpot, size, images, identifier, 0);
 }
 
-BOOL applyCape(NSDictionary *dictionary) {
+// 核心应用逻辑。
+//
+// isReapply = NO：首次应用，先恢复系统默认光标再备份当前状态（完整切换）。
+// isReapply = YES：重新应用同一主题，跳过 reset/backup——登录 / 用户切换 /
+//   显示器变化时用这种模式，避免“先重置成默认、再逐个注册”的窗口期；即使
+//   个别光标注册失败，也不会把系统留在默认状态。
+//
+// 另一个关键点（对齐 Mousecape-swiftUI 的做法）：单个光标失败不再整体 bail out。
+// 旧实现一旦某个 identifier 注册失败就 return NO 中途退出，而此时 resetAllCursors()
+// 已经执行，结果就是系统被留在默认光标上——这正是“开机后鼠标仍是系统默认”的机制。
+static BOOL applyCapeInternal(NSDictionary *dictionary, BOOL isReapply) {
     @autoreleasepool {
         NSDictionary *cursors = dictionary[MCCursorDictionaryCursorsKey];
         NSString *name = dictionary[MCCursorDictionaryCapeNameKey];
         NSNumber *version = dictionary[MCCursorDictionaryCapeVersionKey];
-        
-        resetAllCursors();
-        backupAllCursors();
-        
-        MMLog("Applying cape: %s %.02f", name.UTF8String, version.floatValue);
-        
+
+        if (!isReapply) {
+            resetAllCursors();
+            backupAllCursors();
+        }
+
+        MMLog("Applying cape (%s): %s %.02f", isReapply ? "reapply" : "fresh",
+              name.UTF8String, version.floatValue);
+
+        NSUInteger successCount = 0;
+        NSUInteger skippedCount = 0;
+        NSUInteger failedCount = 0;
+
         for (NSString *key in cursors) {
             NSDictionary *cape = cursors[key];
-            MMLog("Hooking for %s", key.UTF8String);
-            
+            NSArray *reps = cape[MCCursorDictionaryRepresentationsKey];
+            if (!reps || reps.count == 0) {
+                skippedCount++;
+                continue;
+            }
             BOOL success = applyCapeForIdentifier(cape, key, NO);
-            if (!success) {
-                MMLog(BOLD RED "Failed to hook identifier %s for some unknown reason. Bailing out..." RESET, key.UTF8String);
-                return NO;
+            if (success) {
+                successCount++;
+            } else {
+                failedCount++;
+                MMLog(BOLD RED "  Failed cursor %s (continuing)" RESET, key.UTF8String);
             }
         }
-        
+
+        MMLog("Cape result: success=%lu skipped=%lu failed=%lu",
+              (unsigned long)successCount, (unsigned long)skippedCount, (unsigned long)failedCount);
+
+        // 至少成功注册一个光标才算成功；全失败时保持原状态（reapply 模式下不会污染成默认）
+        if (successCount == 0) {
+            MMLog(BOLD RED "No cursor applied successfully." RESET);
+            return NO;
+        }
+
         MCSetDefault(dictionary[MCCursorDictionaryIdentifierKey], MCPreferencesAppliedCursorKey);
-        
-        MMLog(BOLD GREEN "Applied %s successfully!" RESET, name.UTF8String);
-        
+        MMLog(BOLD GREEN "Applied %s (success=%lu failed=%lu)" RESET,
+              name.UTF8String, (unsigned long)successCount, (unsigned long)failedCount);
         return YES;
     }
+}
+
+BOOL applyCape(NSDictionary *dictionary) {
+    return applyCapeInternal(dictionary, NO);
+}
+
+BOOL applyCapeReapply(NSDictionary *dictionary) {
+    return applyCapeInternal(dictionary, YES);
 }
 
 BOOL applyCapeAtPath(NSString *path) {
@@ -147,5 +185,13 @@ BOOL applyCapeAtPath(NSString *path) {
     if (cape)
         return applyCape(cape);
     MMLog(BOLD RED "Could not find valid file at %s to apply" RESET, path.UTF8String);
+    return NO;
+}
+
+BOOL applyCapeAtPathReapply(NSString *path) {
+    NSDictionary *cape = [NSDictionary dictionaryWithContentsOfFile:path];
+    if (cape)
+        return applyCapeReapply(cape);
+    MMLog(BOLD RED "Could not find valid file at %s to reapply" RESET, path.UTF8String);
     return NO;
 }

@@ -21,6 +21,42 @@ static BOOL               sInstalled = NO;
 static NSString *         sCapePath = nil;   // Swift 注册进来的真实主题路径（首选）
 static int                sApplyToken = 0;   // 每次重应用递增，用于和旧回调隔离
 
+// 简单文件日志，便于排查“开机后光标未恢复”：
+// ~/Library/Logs/XSpace/cursor.log
+static void XSLog(NSString *format, ...) {
+    va_list args;
+    va_start(args, format);
+    NSString *message = [[NSString alloc] initWithFormat:format arguments:args];
+    va_end(args);
+
+    NSLog(@"[XSpaceCursor] %@", message);
+
+    static dispatch_once_t onceToken;
+    static char logPathBuf[PATH_MAX];
+    dispatch_once(&onceToken, ^{
+        NSString *logsDir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Logs/XSpace"];
+        [[NSFileManager defaultManager] createDirectoryAtPath:logsDir
+                                  withIntermediateDirectories:YES
+                                                   attributes:nil
+                                                        error:NULL];
+        NSString *p = [logsDir stringByAppendingPathComponent:@"cursor.log"];
+        // 项目以 MRR 编译：必须把路径拷进静态缓冲区，不能保存 autoreleased 的 NSString。
+        strlcpy(logPathBuf, p.fileSystemRepresentation, sizeof(logPathBuf));
+    });
+
+    NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
+    fmt.dateFormat = @"yyyy-MM-dd HH:mm:ss";
+    NSString *line = [NSString stringWithFormat:@"%@ %@\n", [fmt stringFromDate:[NSDate date]], message];
+    [fmt release];
+
+    FILE *fp = fopen(logPathBuf, "a");
+    if (fp) {
+        fputs(line.UTF8String, fp);
+        fclose(fp);
+    }
+    [message release];
+}
+
 // 从 Mousecape 偏好域读取当前已应用主题的 .cape 路径（identifier → 文件名）
 static NSString *appliedCapePathFromPreferences(void) {
     NSString *ident = MCDefault(MCPreferencesAppliedCursorKey);
@@ -50,21 +86,30 @@ static NSString *appliedCapePathFromPreferences(void) {
     return nil;
 }
 
-// 实际执行重新应用。带延迟，让 WindowServer 完成会话切换后再注册光标。
+// 实际执行重新应用（reapply 模式：跳过 reset/backup，避免把系统留在默认光标的窗口期）。
+// 多次延迟覆盖 WindowServer 逐步就绪的过程；reapply 幂等，重复执行无副作用。
+static void reapplyNow(const char *reason) {
+    NSString *path = sCapePath;
+    if (!path || ![[NSFileManager defaultManager] isReadableFileAtPath:path]) {
+        path = appliedCapePathFromPreferences();
+    }
+    if (!path) {
+        XSLog(@"%s: no cape path configured", reason);
+        return;
+    }
+    BOOL ok = applyCapeAtPathReapply(path);
+    XSLog(@"%s: reapply %@ -> %@", reason, path.lastPathComponent, ok ? @"OK" : @"FAILED");
+}
+
 static void scheduleReapply(void) {
     int token = ++sApplyToken;
-    // 主队列上分两次：0.4s（会话刚就绪）和 2.5s（兜住更晚的重置）
-    for (NSNumber *delay in @[@0.4, @2.5]) {
+    // 登录时 WindowServer 与会话逐步就绪，单次应用容易被随后的系统重置覆盖。
+    // reapply 幂等，多打几次更稳：覆盖从秒级到半分钟级的登录完成窗口。
+    for (NSNumber *delay in @[@0.5, @2.0, @6.0, @15.0, @30.0, @60.0, @120.0]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
             if (token != sApplyToken) return;  // 已有更新事件，丢弃过期调度
-            NSString *path = sCapePath;
-            if (!path || ![[NSFileManager defaultManager] isReadableFileAtPath:path]) {
-                path = appliedCapePathFromPreferences();
-            }
-            if (path) {
-                applyCapeAtPath(path);
-            }
+            reapplyNow("scheduled");
         });
     }
 }
@@ -73,6 +118,7 @@ static void scheduleReapply(void) {
 static void consoleUserChanged(SCDynamicStoreRef store, CFArrayRef changedKeys, void *info) {
     CFStringRef user = SCDynamicStoreCopyConsoleUser(store, NULL, NULL);
     NSString *userName = (NSString *)CFBridgingRelease(user);
+    XSLog(@"console user changed -> %@", userName ?: @"(null)");
     // loginwindow 或无用户时跳过（此时没有可用的图形会话）
     if (!userName || [userName isEqualToString:@"loginwindow"]) {
         return;
@@ -90,6 +136,7 @@ static void displayReconfigured(CGDirectDisplayID display,
     if (flags & kCGDisplayBeginConfigurationFlag) {
         return;
     }
+    XSLog(@"display reconfigured (flags=0x%x)", (unsigned)flags);
     dispatch_async(dispatch_get_main_queue(), ^{
         scheduleReapply();
     });
@@ -101,9 +148,10 @@ void MCStartSessionMonitorWithPath(NSString *capePath) {
         [sCapePath release];
         sCapePath = [capePath copy];
     }
+    XSLog(@"startSessionMonitor path=%@", sCapePath ?: @"(nil)");
 
     if (sInstalled) {
-        // 已安装：仅刷新路径并立即重应用一次
+        XSLog(@"monitor already installed, refreshing path and reapplying");
         scheduleReapply();
         return;
     }
@@ -116,15 +164,16 @@ void MCStartSessionMonitorWithPath(NSString *capePath) {
     SCDynamicStoreRef store = SCDynamicStoreCreate(NULL,
                                                    CFSTR("com.workbuddy.xspace.cursor"),
                                                    consoleUserChanged, NULL);
-    if (!store) return;
+    if (!store) { XSLog(@"SCDynamicStoreCreate failed"); return; }
 
     CFStringRef key = SCDynamicStoreKeyCreateConsoleUser(NULL);
-    if (!key) { CFRelease(store); return; }
+    if (!key) { XSLog(@"consoleUser key failed"); CFRelease(store); return; }
     CFArrayRef keys = CFArrayCreate(NULL, (const void **)&key, 1, &kCFTypeArrayCallBacks);
     CFRelease(key);
-    if (!keys) { CFRelease(store); return; }
+    if (!keys) { XSLog(@"keys array failed"); CFRelease(store); return; }
 
     if (!SCDynamicStoreSetNotificationKeys(store, keys, NULL)) {
+        XSLog(@"setNotificationKeys failed");
         CFRelease(keys);
         CFRelease(store);
         return;
@@ -132,7 +181,7 @@ void MCStartSessionMonitorWithPath(NSString *capePath) {
     CFRelease(keys);
 
     CFRunLoopSourceRef rls = SCDynamicStoreCreateRunLoopSource(NULL, store, 0);
-    if (!rls) { CFRelease(store); return; }
+    if (!rls) { XSLog(@"runloop source failed"); CFRelease(store); return; }
 
     sStore = store;
     sRunLoopSource = rls;
@@ -140,8 +189,32 @@ void MCStartSessionMonitorWithPath(NSString *capePath) {
 
     CGDisplayRegisterReconfigurationCallback(displayReconfigured, NULL);
     CFRunLoopAddSource(CFRunLoopGetMain(), rls, kCFRunLoopDefaultMode);
+    XSLog(@"monitor installed (console user + display reconf)");
 
-    // 启动时立即应用一次（此时若会话已就绪即可直接生效）
+    // 补充监听：登录会话激活 / 解锁屏幕 后 macOS 也会重置光标；唤醒同理。
+    NSNotificationCenter *wsnc = [[NSWorkspace sharedWorkspace] notificationCenter];
+    [wsnc addObserverForName:NSWorkspaceSessionDidBecomeActiveNotification
+                      object:nil queue:[NSOperationQueue mainQueue]
+                  usingBlock:^(NSNotification *note) {
+        XSLog(@"session did become active");
+        scheduleReapply();
+    }];
+    [wsnc addObserverForName:NSWorkspaceDidWakeNotification
+                      object:nil queue:[NSOperationQueue mainQueue]
+                  usingBlock:^(NSNotification *note) {
+        XSLog(@"system did wake");
+        scheduleReapply();
+    }];
+    // 屏幕解锁（锁屏后重新使用，系统可能重置光标）
+    NSDistributedNotificationCenter *dnc = [NSDistributedNotificationCenter defaultCenter];
+    [dnc addObserverForName:@"com.apple.screenIsUnlocked" object:nil queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification *note) {
+        XSLog(@"screen unlocked");
+        scheduleReapply();
+    }];
+
+    // 先同步应用一次（此时若会话已就绪即可直接生效），再走多次延迟兜底。
+    reapplyNow("initial");
     scheduleReapply();
 }
 
