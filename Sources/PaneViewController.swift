@@ -14,6 +14,17 @@ extension FileClipboard {
     static let markerType = NSPasteboard.PasteboardType(rawValue: "com.qspacelite.fileoperation")
 }
 
+/// 「从后台窗口按住文件拖出去」这次点击的收尾：
+/// 系统在松手时会把延迟置顶的窗口抬上来，但如果这次是拖拽（把文件送到别的程序），
+/// 就不该再抢回前台——否则刚拖过去的目标窗口会被自己盖住。
+private func finishDelayedWindowOrdering(of view: NSView, delayed: Bool, dragDidStart: Bool) {
+    guard delayed, !dragDidStart else { return }
+    guard let window = view.window, !window.isKeyWindow else { return }
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+}
+
+
 /// 捕获「设置的修饰键 + 滚轮」，用于调整所在窗格的图标大小；普通滚轮交给 NSScrollView 正常滚动。
 final class PaneScrollView: NSScrollView {
     weak var pane: PaneViewController?
@@ -74,11 +85,24 @@ final class IconCollectionView: NSCollectionView {
     var onSingleClickItem: ((IndexPath, Bool, NSPoint) -> Void)?
     var onContextMenu: ((NSEvent) -> Void)?
     weak var pane: PaneViewController?
+    /// 本次按下鼠标是否真的开始了拖拽（由拖拽数据源回调置位）
+    var dragDidStart = false
+    /// 系统是否因「按在文件上」而延迟了本窗口置顶（由 shouldDelayWindowOrdering 判定）
+    private var orderingDelayed = false
     /// Windows 风格 Shift 连续多选的锚点（上一次普通点击的 item）
     private var shiftAnchorItem: Int?
 
     /// 第一次点击就选中文件：后台窗口收到鼠标按下时直接处理，不再被 AppKit 当作“仅激活窗口”吞掉
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// Windows 资源管理器的拖放手感：本窗口不在最前时，按在文件图标上先不把自己抬到最前，
+    /// 让被其他程序窗口（如 WorkBuddy）遮住的目标区域一直可见，可以按住左键直接拖出去；
+    /// 松手时系统仍会正常置顶，点到空白处则立即置顶。
+    override func shouldDelayWindowOrdering(for event: NSEvent) -> Bool {
+        guard window?.isKeyWindow == false else { return false }
+        orderingDelayed = indexPathForItem(at: convert(event.locationInWindow, from: nil)) != nil
+        return orderingDelayed
+    }
 
     /// 拖到本应用之外时同时允许复制与移动；播放器通常只接受 .copy
     override func draggingSession(_ session: NSDraggingSession,
@@ -117,6 +141,11 @@ final class IconCollectionView: NSCollectionView {
         let wasSelected = indexPath.map { selectionIndexes.contains($0.item) } ?? false
         let shiftHeld = event.modifierFlags.contains(.shift)
         let commandHeld = event.modifierFlags.contains(.command)
+        // 按下时窗口不在最前：本次点击可能是「从后台窗口拖文件出去」，先不置顶
+        let delayedOrdering = orderingDelayed
+        orderingDelayed = false
+        dragDidStart = false
+        defer { finishDelayedWindowOrdering(of: self, delayed: delayedOrdering, dragDidStart: dragDidStart) }
 
         // Windows 风格：按住 Shift 点击时，选中锚点到当前 item 的连续区间
         if shiftHeld, let indexPath, let anchor = shiftAnchorItem {
@@ -181,11 +210,23 @@ final class PaneTableView: NSTableView {
     /// 单击：行号、点击前该行是否已选中、点击位置（用于“再点一次文件名即重命名”）
     var onSingleClickRow: ((Int, Bool, NSPoint) -> Void)?
     var onContextMenu: ((NSEvent) -> Void)?
+    /// 本次按下鼠标是否真的开始了拖拽（由拖拽数据源回调置位）
+    var dragDidStart = false
+    /// 系统是否因「按在文件上」而延迟了本窗口置顶（由 shouldDelayWindowOrdering 判定）
+    private var orderingDelayed = false
     /// Windows 风格 Shift 连续多选的锚点（上一次普通点击的行）
     private var shiftAnchorRow: Int?
 
     /// 第一次点击就选中行：后台窗口收到鼠标按下时直接处理，不再被 AppKit 当作“仅激活窗口”吞掉
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// Windows 资源管理器的拖放手感：本窗口不在最前时，按在文件行上先不把自己抬到最前，
+    /// 目标程序窗口一直保持可见，可以按住左键直接拖出去；松手时系统仍会正常置顶。
+    override func shouldDelayWindowOrdering(for event: NSEvent) -> Bool {
+        guard window?.isKeyWindow == false else { return false }
+        orderingDelayed = row(at: convert(event.locationInWindow, from: nil)) >= 0
+        return orderingDelayed
+    }
 
     /// 拖到本应用之外时同时允许复制与移动；播放器通常只接受 .copy
     override func draggingSession(_ session: NSDraggingSession,
@@ -202,6 +243,11 @@ final class PaneTableView: NSTableView {
         let clickedRow = row(at: point)
         let wasSelected = clickedRow >= 0 && selectedRowIndexes.contains(clickedRow)
         let shiftHeld = event.modifierFlags.contains(.shift)
+        // 按下时窗口不在最前：本次点击可能是「从后台窗口拖文件出去」，先不置顶
+        let delayedOrdering = orderingDelayed
+        orderingDelayed = false
+        dragDidStart = false
+        defer { finishDelayedWindowOrdering(of: self, delayed: delayedOrdering, dragDidStart: dragDidStart) }
 
         // Windows 风格：按住 Shift 点击时，选中锚点到当前行的连续区间。
         // 自己实现而不依赖 AppKit 原生行为，避免自定义 mouseDown 干扰导致失效。
@@ -258,11 +304,21 @@ private final class IconPassthroughView: NSView {
 /// 让“点击文件”在激活窗口的同时完成选中，而不是只激活窗口。
 private final class IconTileView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// 按在文件图标上时先不把本窗口抬到其他程序前面（Windows 的拖放手感），
+    /// 松手由系统正常置顶；开始拖拽则保持目标窗口在前。
+    override func shouldDelayWindowOrdering(for event: NSEvent) -> Bool {
+        window?.isKeyWindow == false
+    }
 }
 
 /// 列表单元格同理：点击时直接把事件交给 NSTableView 选中行。
 private final class FileTableCellView: NSTableCellView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func shouldDelayWindowOrdering(for event: NSEvent) -> Bool {
+        window?.isKeyWindow == false
+    }
 }
 
 /// 图标格子宽度：只比图标本身宽一点，避免放大图标后图标之间出现大片空白。
@@ -2362,6 +2418,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
         guard row < displayedItems.count else { return nil }
+        (tableView as? PaneTableView)?.dragDidStart = true
         return displayedItems[row].url.dragPasteboardItem
     }
 
@@ -2466,6 +2523,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     func collectionView(_ collectionView: NSCollectionView, pasteboardWriterForItemAt indexPath: IndexPath) -> NSPasteboardWriting? {
         guard indexPath.item < displayedItems.count else { return nil }
+        (collectionView as? IconCollectionView)?.dragDidStart = true
         return displayedItems[indexPath.item].url.dragPasteboardItem
     }
 
