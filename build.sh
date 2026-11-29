@@ -32,10 +32,16 @@ HELPER_SRC="$ROOT/Helper/SevenZipDock"
 HELPER="$APP/Contents/Resources/SevenZipDock.app"
 mkdir -p "$HELPER/Contents/MacOS" "$HELPER/Contents/Resources"
 swiftc -O "$HELPER_SRC/main.swift" -o "$HELPER/Contents/MacOS/SevenZipDock"
+# 必须保证助手可执行，否则 NSWorkspace.open 会报“应用程序 SevenZipDock 无法打开”
+chmod +x "$HELPER/Contents/MacOS/SevenZipDock"
 cp "$HELPER_SRC/Info.plist" "$HELPER/Contents/Info.plist"
 cp "$ROOT/Assets/FileIcons/7z.png" "$HELPER/Contents/Resources/SevenZipDock.png"
 printf 'APPL????' > "$HELPER/Contents/PkgInfo"
 
-codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
+# 分别签名，避免 --deep 把 .cstemp 临时文件封进清单导致 "sealed resource is missing"
+rm -rf "$HELPER/Contents/_CodeSignature" "$APP/Contents/_CodeSignature"
+rm -f "$APP/Contents/MacOS/XSpace.cstemp" "$HELPER/Contents/MacOS/SevenZipDock.cstemp"
+codesign --force --sign - "$HELPER" >/dev/null 2>&1 || true
+codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 
 echo "$APP"
