@@ -275,7 +275,7 @@ final class MainViewController: NSViewController, PaneDelegate, SidebarDelegate,
             wallpaperView.image = nil
             wallpaperView.isHidden = true
             panes.forEach { $0.setWorkspaceWallpaperActive(false) }
-            sidebar.setWorkspaceWallpaperActive(false)
+            sidebar.setWorkspaceWallpaper(nil, canvasSize: .zero)
             return
         }
         let area = outerSplit.bounds.size
@@ -289,7 +289,7 @@ final class MainViewController: NSViewController, PaneDelegate, SidebarDelegate,
         wallpaperView.image = image
         wallpaperView.isHidden = image == nil
         panes.forEach { $0.setWorkspaceWallpaperActive(image != nil) }
-        sidebar.setWorkspaceWallpaperActive(image != nil)
+        sidebar.setWorkspaceWallpaper(image, canvasSize: outerSplit.bounds.size)
     }
 
     private func buildGlobalToolbar() {

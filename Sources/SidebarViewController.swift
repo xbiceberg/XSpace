@@ -187,28 +187,45 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
 
     private let tableView = NSTableView()
     private let scrollView = NSScrollView()
+    /// 侧边栏背景上的壁纸切片：与整窗壁纸同一坐标系，被侧栏边界裁切
+    private let bleedView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "XSpace")
     private var entries: [Entry] = []
 
     override func loadView() {
-        view = NSView()
-        view.wantsLayer = true
-        view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        let root = NSView()
+        root.wantsLayer = true
+        // 不透明底色 + 上方叠 10% 壁纸：整体观感等同「90% 不透明」，
+        // 但底层始终不透明，前台/后台由系统合成时不会再一深一浅。
+        root.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        root.layer?.masksToBounds = true
+        view = root
     }
 
-    /// 整窗壁纸生效时侧边栏保留一点通透感，让同一张壁纸连续透出；
-    /// 不透明度 0.90：壁纸只透出 10%，文字与图标始终清晰。
-    private static let wallpaperOpacity: CGFloat = 0.90
+    /// 叠在底色上的壁纸区域，这个值就是壁纸能透出的比例
+    private static let wallpaperBleedAlpha: CGFloat = 0.10
 
-    func setWorkspaceWallpaperActive(_ active: Bool) {
-        let color = active
-            ? NSColor.windowBackgroundColor.withAlphaComponent(Self.wallpaperOpacity)
-            : NSColor.windowBackgroundColor
-        view.layer?.backgroundColor = color.cgColor
+    /// 整窗壁纸生效时，把同一张壁纸在侧边栏位置的那一块按 10% 叠在底色上，
+    /// 视觉上壁纸连续，又不依赖半透明图层，前后台表现一致。
+    func setWorkspaceWallpaper(_ image: NSImage?, canvasSize: CGSize) {
+        guard let image, canvasSize.width > 1, canvasSize.height > 1 else {
+            bleedView.isHidden = true
+            bleedView.image = nil
+            return
+        }
+        bleedView.image = image
+        bleedView.frame = NSRect(origin: .zero, size: canvasSize)
+        bleedView.isHidden = false
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        bleedView.imageScaling = .scaleAxesIndependently
+        bleedView.imageFrameStyle = .none
+        bleedView.alphaValue = Self.wallpaperBleedAlpha
+        bleedView.isHidden = true
+        view.addSubview(bleedView)
+
         titleLabel.frame = NSRect(x: 14, y: 0, width: 200, height: 34)
         titleLabel.font = NSFont.systemFont(ofSize: 14, weight: .semibold)
         titleLabel.alignment = .left
@@ -226,6 +243,9 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         column.width = 198
         tableView.addTableColumn(column)
         tableView.style = .sourceList
+        // sourceList 样式自带一层随窗口前后台变化明暗的材质，
+        // 会盖掉自绘的壁纸底色，所以让表格背景完全透明
+        tableView.backgroundColor = .clear
         tableView.rowHeight = 24
         tableView.headerView = nil
         tableView.dataSource = self
