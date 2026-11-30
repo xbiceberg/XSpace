@@ -2168,7 +2168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     /// 全局壁纸卡片：作为未单独设置壁纸的窗格的兜底
     private func makeGlobalWallpaperCard(top: CGFloat, height: CGFloat) -> NSView {
-        let card = FlippedSettingCardView(frame: NSRect(x: 16, y: top, width: 524, height: height))
+        let card = FlippedSettingCardView(frame: NSRect(x: 16, y: top, width: 512, height: height))
 
         let title = makeLabel("全局壁纸", frame: NSRect(x: 18, y: 12, width: 90, height: 20))
         title.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
@@ -2178,7 +2178,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                                    action: #selector(chooseWallpaper(_:)), tag: -1))
         card.addSubview(makeButton("清除", frame: NSRect(x: 212, y: 9, width: 64, height: 26),
                                    action: #selector(clearWallpaper(_:)), tag: -1))
-        let path = makeLabel("", frame: NSRect(x: 286, y: 12, width: 220, height: 20),
+        let path = makeLabel("", frame: NSRect(x: 286, y: 12, width: 208, height: 20),
                              tag: 300, alignment: .right)
         path.font = NSFont.systemFont(ofSize: 11)
         path.textColor = .secondaryLabelColor
@@ -2199,13 +2199,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     /// 窗格细项卡片：每个窗格一组，图标大小 / 文字大小 / 自定义壁纸（含模糊、填充）相邻呈现
     private func makePaneCard(top: CGFloat, height: CGFloat, paneCount: Int) -> NSView {
-        let card = FlippedSettingCardView(frame: NSRect(x: 16, y: top, width: 524, height: height))
+        let card = FlippedSettingCardView(frame: NSRect(x: 16, y: top, width: 512, height: height))
 
         let title = makeLabel("窗格细项", frame: NSRect(x: 18, y: 12, width: 90, height: 20))
         title.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         card.addSubview(title)
         let hint = makeLabel("\(paneCount) 个窗格 · 未设置自定义壁纸时使用全局壁纸",
-                             frame: NSRect(x: 200, y: 13, width: 306, height: 18), alignment: .right)
+                             frame: NSRect(x: 200, y: 13, width: 294, height: 18), alignment: .right)
         hint.font = NSFont.systemFont(ofSize: 11)
         hint.textColor = .tertiaryLabelColor
         card.addSubview(hint)
@@ -2214,7 +2214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         for index in 0..<paneCount {
             if index > 0 {
                 let line = NSBox(frame: NSRect(x: 18, y: blockTop - Self.paneBlockGap / 2,
-                                               width: 488, height: 1))
+                                               width: 476, height: 1))
                 line.boxType = .separator
                 card.addSubview(line)
             }
@@ -2277,16 +2277,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                                    action: #selector(paneBlurChanged(_:)), tag: index))
         card.addSubview(makeLabel("", frame: NSRect(x: controlX + 186, y: blurY, width: 36, height: 20),
                                   tag: 600 + index))
-        card.addSubview(makeLabel("填充", frame: NSRect(x: 410, y: blurY, width: 30, height: 20),
+        card.addSubview(makeLabel("填充", frame: NSRect(x: 394, y: blurY, width: 30, height: 20),
                                   alignment: .right))
-        card.addSubview(makePopup(frame: NSRect(x: 440, y: blurY - 2, width: 66, height: 24),
+        card.addSubview(makePopup(frame: NSRect(x: 428, y: blurY - 2, width: 66, height: 24),
                                   selected: AppSettings.paneWallpaperMode(for: index).index,
                                   action: #selector(paneWallpaperModeChanged(_:)), tag: 1100 + index))
     }
 
     /// 文件间距 + 恢复默认
     private func makeSpacingCard(top: CGFloat, height: CGFloat) -> NSView {
-        let card = FlippedSettingCardView(frame: NSRect(x: 16, y: top, width: 524, height: height))
+        let card = FlippedSettingCardView(frame: NSRect(x: 16, y: top, width: 512, height: height))
 
         card.addSubview(makeLabel("文件间距", frame: NSRect(x: 18, y: 12, width: 76, height: 20)))
         let slider = makeSlider(min: 0, max: 60, value: Double(AppSettings.fileSpacing),
@@ -2303,7 +2303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         reset.bezelStyle = .rounded
         card.addSubview(reset)
         let hint = makeLabel("仅重置图标 / 文字大小与文件间距；滚轮缩放修饰键在「快捷键」页",
-                             frame: NSRect(x: 126, y: 46, width: 380, height: 18))
+                             frame: NSRect(x: 126, y: 46, width: 368, height: 18))
         hint.font = NSFont.systemFont(ofSize: 11)
         hint.textColor = .tertiaryLabelColor
         card.addSubview(hint)
