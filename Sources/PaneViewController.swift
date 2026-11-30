@@ -436,6 +436,12 @@ final class IconCollectionViewItem: NSCollectionViewItem {
         updateHighlight()
     }
 
+    /// 缩略图异步生成完成后只替换这一格图片，不整体 reload，避免闪动与丢失滚动位置
+    func applyThumbnail(_ image: NSImage) {
+        guard isViewLoaded else { return }
+        iconImageView.image = image
+    }
+
     /// 文件名区域（转换到指定视图坐标），用于判断是否点在名字上 / 定位重命名输入框
     func nameLabelFrame(in ancestor: NSView) -> NSRect {
         guard isViewLoaded else { return .zero }
@@ -2496,7 +2502,47 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         let item = collectionView.makeItem(withIdentifier: itemIdentifier, for: indexPath)
         guard let iconItem = item as? IconCollectionViewItem, indexPath.item < displayedItems.count else { return item }
         iconItem.configure(with: displayedItems[indexPath.item], paneIndex: index)
+        // 只给真正进入可视范围的格子排缩略图任务；大图目录不再在进入时全量解码
+        requestThumbnailIfNeeded(at: indexPath.item)
         return iconItem
+    }
+
+    /// 正在生成缩略图的文件路径，避免滚动来回复复排队
+    private var pendingThumbnails = Set<String>()
+
+    private func requestThumbnailIfNeeded(at index: Int) {
+        guard index < displayedItems.count else { return }
+        let item = displayedItems[index]
+        guard item.isImage, item.thumbnail == nil else { return }
+        let path = item.url.path
+        guard !pendingThumbnails.contains(path) else { return }
+        pendingThumbnails.insert(path)
+        let token = loadGeneration
+        IconCache.requestThumbnail(for: item.url, modified: item.modified) { [weak self] image in
+            guard let self else { return }
+            self.pendingThumbnails.remove(path)
+            // 已切到别的目录就不再回填
+            guard let image, token == self.loadGeneration else { return }
+            self.applyThumbnail(image, for: item.url)
+        }
+    }
+
+    /// 缩略图生成完毕后回填到数据模型与当前可见的那一格
+    private func applyThumbnail(_ image: NSImage, for url: URL) {
+        var cellIndex: Int?
+        if let index = displayedItems.firstIndex(where: { $0.url == url }) {
+            if displayedItems[index].thumbnail == nil {
+                displayedItems[index].thumbnail = image
+                cellIndex = index
+            }
+        }
+        if let index = items.firstIndex(where: { $0.url == url }) {
+            items[index].thumbnail = image
+        }
+        guard viewMode == .icon, let index = cellIndex else { return }
+        if let visible = collectionView.item(at: IndexPath(item: index, section: 0)) as? IconCollectionViewItem {
+            visible.applyThumbnail(image)
+        }
     }
 
     func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {

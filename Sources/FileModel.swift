@@ -14,8 +14,12 @@ struct FileItem: Identifiable, Hashable {
     let modified: Date?
     let kind: String
     let icon: NSImage
-    /// 图片文件的真实缩略图（JPEG / PNG 等）；非图片文件为 nil
-    let thumbnail: NSImage?
+    /// 图片文件的真实缩略图（JPEG / PNG 等）；非图片文件为 nil。
+    /// 只在命中缓存时给出，未命中的由界面按可见范围异步生成后回填，
+    /// 避免进入大图目录时同步解码几百张图把整个列表卡住。
+    var thumbnail: NSImage?
+    /// 是否为可生成缩略图的图片文件
+    let isImage: Bool
 
     var id: URL { url }
 
@@ -66,7 +70,9 @@ struct FileItem: Identifiable, Hashable {
             self.kind = type.localizedDescription ?? "文件"
         }
         self.icon = IconCache.icon(for: url, isDirectory: self.isDirectory)
-        self.thumbnail = IconCache.thumbnail(for: url)
+        // 命中缓存才给缩略图，未命中留空由界面异步补齐
+        self.isImage = IconCache.isImageFile(url)
+        self.thumbnail = self.isImage ? IconCache.cachedThumbnail(for: url, modified: modifiedDate) : nil
     }
 }
 
@@ -79,8 +85,13 @@ enum IconCache {
     private static let appIcons = NSCache<NSString, NSImage>()
     /// 每个 .ico 文件的内容不同，按文件路径缓存其真实图标
     private static let fileIconCache = NSCache<NSString, NSImage>()
-    private static let thumbnailCache = NSCache<NSString, NSImage>()
-    private static let thumbnailLock = NSLock()
+    private static let thumbnailCache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        // 320pt 缩略图按 2x 绘制约 1.6MB/张，限制总量避免几百张大图目录吃光内存
+        cache.totalCostLimit = 128 * 1024 * 1024
+        cache.countLimit = 400
+        return cache
+    }()
     // NSWorkspace / ImageIO 的图标查找并非线程安全，串行化缓存未命中的创建过程
     private static let iconLock = NSLock()
     private static let iconsChangedObserver: NSObjectProtocol = NotificationCenter.default.addObserver(
@@ -92,59 +103,107 @@ enum IconCache {
         "jpg", "jpeg", "png", "gif", "heic", "heif", "tiff", "tif", "bmp", "webp"
     ]
 
-    /// 为图片文件生成圆角缩略图：正方形画布内等比缩放显示完整图片，不裁剪
-    static func thumbnail(for url: URL) -> NSImage? {
-        let ext = url.pathExtension.lowercased()
-        guard imageExtensions.contains(ext) else { return nil }
-        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
-            .contentModificationDate?.timeIntervalSince1970 ?? 0
-        let key = "\(url.path)|\(Int(modified))|fit" as NSString
-        // lockFocus/unlockFocus 依赖 AppKit 图形上下文，后台线程并发绘制需要串行化
-        thumbnailLock.lock()
-        defer { thumbnailLock.unlock() }
-        if let cached = thumbnailCache.object(forKey: key) { return cached }
+    // 解码放大图是纯 CPU 活，多线程并行让一屏缩略图更快铺满
+    private static let thumbnailQueue = DispatchQueue(label: "xspace.thumbnail",
+                                                      qos: .userInitiated,
+                                                      attributes: .concurrent)
+    private static let thumbnailWorkers = DispatchSemaphore(value: 3)
 
+    /// 缩略图尺寸（点）与绘制倍率：2x 让 Retina 屏上不糊
+    static let thumbnailPointSize: CGFloat = 320
+    private static let thumbnailScale: CGFloat = 2
+
+    static func isImageFile(_ url: URL) -> Bool {
+        imageExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    private static func thumbnailKey(_ url: URL, modified: Date?) -> NSString {
+        "\(url.path)|\(Int((modified ?? .distantPast).timeIntervalSince1970))|fit" as NSString
+    }
+
+    /// 只查缓存，不触发解码（构造 FileItem 时用，必须足够快）
+    static func cachedThumbnail(for url: URL, modified: Date?) -> NSImage? {
+        thumbnailCache.object(forKey: thumbnailKey(url, modified: modified))
+    }
+
+    /// 异步生成缩略图：只做解码和绘制，不碰 AppKit 绘图上下文，可在任意线程调用
+    static func requestThumbnail(for url: URL, modified: Date?, completion: @escaping (NSImage?) -> Void) {
+        let key = thumbnailKey(url, modified: modified)
+        if let cached = thumbnailCache.object(forKey: key) {
+            completion(cached)
+            return
+        }
+        thumbnailQueue.async {
+            thumbnailWorkers.wait()
+            defer { thumbnailWorkers.signal() }
+            if let cached = thumbnailCache.object(forKey: key) {
+                DispatchQueue.main.async { completion(cached) }
+                return
+            }
+            let image = makeThumbnail(url: url)
+            if let image {
+                let pixels = Int(thumbnailPointSize * thumbnailScale)
+                thumbnailCache.setObject(image, forKey: key, cost: pixels * pixels * 4)
+            }
+            DispatchQueue.main.async { completion(image) }
+        }
+    }
+
+    /// 为图片文件生成圆角缩略图：正方形画布内等比缩放显示完整图片，不裁剪
+    private static func makeThumbnail(url: URL) -> NSImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: 320,
-            kCGImageSourceCreateThumbnailWithTransform: true
+            kCGImageSourceThumbnailMaxPixelSize: Int(thumbnailPointSize * thumbnailScale),
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true
         ]
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             return nil
         }
 
-        let canvas = NSSize(width: 320, height: 320)
+        let pixels = Int(thumbnailPointSize * thumbnailScale)
+        guard let context = CGContext(data: nil, width: pixels, height: pixels,
+                                      bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return nil
+        }
+        context.interpolationQuality = .high
+        // 与原先 lockFocus 的坐标一致：按点计算，绘制时整体放大 scale 倍
+        context.scaleBy(x: thumbnailScale, y: thumbnailScale)
+
+        let canvas = thumbnailPointSize
         let padding: CGFloat = 24
-        let visible = NSRect(x: padding, y: padding,
-                             width: canvas.width - padding * 2,
-                             height: canvas.height - padding * 2)
+        let visible = CGRect(x: padding, y: padding,
+                             width: canvas - padding * 2,
+                             height: canvas - padding * 2)
         // aspect fit：整张图等比缩放到画布内，不裁掉任何内容
         let scale = min(visible.width / CGFloat(cgImage.width),
                         visible.height / CGFloat(cgImage.height))
         let drawWidth = CGFloat(cgImage.width) * scale
         let drawHeight = CGFloat(cgImage.height) * scale
-        let target = NSRect(x: visible.midX - drawWidth / 2,
+        let target = CGRect(x: visible.midX - drawWidth / 2,
                             y: visible.midY - drawHeight / 2,
                             width: drawWidth,
                             height: drawHeight)
         let radius = min(14, min(target.width, target.height) / 8)
-        let image = NSImage(size: canvas)
-        image.lockFocus()
-        let path = NSBezierPath(roundedRect: target, xRadius: radius, yRadius: radius)
-        path.addClip()
-        NSGraphicsContext.current?.imageInterpolation = .high
-        NSBitmapImageRep(cgImage: cgImage).draw(in: target)
-        NSColor.white.withAlphaComponent(0.22).setStroke()
-        let border = NSBezierPath(roundedRect: target.insetBy(dx: 0.5, dy: 0.5),
-                                  xRadius: max(0, radius - 0.5),
-                                  yRadius: max(0, radius - 0.5))
-        border.lineWidth = 1
-        border.stroke()
-        image.unlockFocus()
 
-        thumbnailCache.setObject(image, forKey: key)
-        return image
+        let clip = CGPath(roundedRect: target, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        context.addPath(clip)
+        context.clip()
+        context.draw(cgImage, in: target)
+
+        context.addPath(CGPath(roundedRect: target.insetBy(dx: 0.5, dy: 0.5),
+                               cornerWidth: max(0, radius - 0.5),
+                               cornerHeight: max(0, radius - 0.5),
+                               transform: nil))
+        context.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.22))
+        context.setLineWidth(1)
+        context.strokePath()
+
+        guard let rendered = context.makeImage() else { return nil }
+        return NSImage(cgImage: rendered, size: NSSize(width: canvas, height: canvas))
     }
 
     static func clearExtensionIcons() {
