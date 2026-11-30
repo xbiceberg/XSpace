@@ -2343,7 +2343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc private func resetAppearanceDefaults() {
         // 一次重置所有可能用到的窗格，避免切换布局后又出现旧值
         for index in 0..<PaneLayout.maxPanes {
-            AppSettings.setIconSize(64, for: index)
+            AppSettings.setIconSize(AppSettings.defaultIconSize, for: index)
             AppSettings.setTextSize(12, for: index)
         }
         AppSettings.fileSpacing = 1.5

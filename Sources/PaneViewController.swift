@@ -326,9 +326,134 @@ private final class FileTableCellView: NSTableCellView {
 private func iconCellWidth(iconSize: CGFloat) -> CGFloat { iconSize + 20 }
 
 /// 文件格子之间的横向 / 纵向间距。统一从这里取值，保证列数计算与
-/// NSCollectionViewFlowLayout 的实际排布始终一致，缩放图标时不会错位。
+/// 网格布局的实际排布始终一致，缩放图标时不会错位。
+/// 横向间距就是「文件间距」本身：格子左右各留 1pt 给选中灰底，
+/// 所以相邻两个文件夹的灰底之间正好是 2pt + 文件间距。
 private func fileSpacing() -> CGFloat { AppSettings.fileSpacing }
 private func fileLineSpacing() -> CGFloat { AppSettings.fileSpacing / 3 }
+
+/// 一行能放几列，以及「铺满一行」后实际使用的格子宽度与列间距。
+/// 规则：先按文件间距算出最多能放几列；若差一点点就能多放一列（格子只需收窄 ≤4pt），
+/// 就收窄格子多放一列，免得窄窗格右边空出一大截；最后把剩余宽度均分到列与列之间，
+/// 让整行正好铺满窗格，同时保证列间距不小于设定的文件间距。
+private struct IconGridMetrics {
+    var columnCount: Int
+    var cellWidth: CGFloat
+    var columnGap: CGFloat
+}
+
+private func iconGridMetrics(width: CGFloat, cellWidth: CGFloat, spacing: CGFloat) -> IconGridMetrics {
+    let inset: CGFloat = 8
+    let available = max(0, width - inset * 2)
+    let spacing = max(0, spacing)
+    guard available > cellWidth else {
+        return IconGridMetrics(columnCount: 1, cellWidth: max(1, min(cellWidth, available)), columnGap: 0)
+    }
+    var columns = max(1, Int(floor((available + spacing) / (cellWidth + spacing))))
+    var effectiveWidth = cellWidth
+    // 差一点点就能多一列：格子最多收窄 4pt 去凑，避免右侧留下大片空白
+    let squeezedWidth = (available - spacing * CGFloat(columns)) / CGFloat(columns + 1)
+    if squeezedWidth >= cellWidth - 4 {
+        columns += 1
+        effectiveWidth = squeezedWidth
+    }
+    let gap = columns > 1
+        ? max(spacing, (available - effectiveWidth * CGFloat(columns)) / CGFloat(columns - 1))
+        : 0
+    return IconGridMetrics(columnCount: columns, cellWidth: effectiveWidth, columnGap: gap)
+}
+
+/// 图标网格布局：固定列宽的左对齐网格，整行铺满窗格宽度。
+/// 不用 NSCollectionViewFlowLayout，是因为它会把这个行内剩余宽度摊到格子之间：
+/// 「文件间距」设成 0 时格子之间仍留着十几点的空隙，而且末行格子会和上方的列错位。
+final class IconGridLayout: NSCollectionViewLayout {
+    /// 格子的标称宽度（收窄列宽时以此为上限）
+    var itemWidth: CGFloat = 84
+    /// 相邻格子之间的最小横向间距
+    var horizontalSpacing: CGFloat = 0
+    /// 行与行之间的纵向间距
+    var verticalSpacing: CGFloat = 0
+    var sectionInset = NSEdgeInsets(top: 6, left: 8, bottom: 8, right: 8)
+    /// 每个格子的高度（同一行按最长文件名统一，由窗格按行计算）
+    var itemHeightProvider: ((Int, CGFloat) -> CGFloat)?
+
+    private var frames: [NSRect] = []
+    private var size: NSSize = .zero
+    /// 当前宽度下每行的列数，供行高计算复用
+    private(set) var columnCount: Int = 1
+    /// 当前宽度下格子的实际宽度（可能与标称宽度相差几 pt）
+    private(set) var effectiveItemWidth: CGFloat = 84
+
+    override func prepare() {
+        super.prepare()
+        guard let collectionView else {
+            frames = []
+            size = .zero
+            return
+        }
+        let width = collectionView.bounds.width
+        let count = collectionView.numberOfItems(inSection: 0)
+        let metrics = iconGridMetrics(width: width, cellWidth: itemWidth, spacing: horizontalSpacing)
+        columnCount = metrics.columnCount
+        effectiveItemWidth = metrics.cellWidth
+        let pitch = metrics.cellWidth + metrics.columnGap
+
+        var heights = [CGFloat](repeating: 0, count: count)
+        for item in 0..<count {
+            heights[item] = max(1, itemHeightProvider?(item, metrics.cellWidth) ?? 0)
+        }
+
+        // NSCollectionView 是翻转坐标：y 从顶部往下累加
+        var frames: [NSRect] = []
+        frames.reserveCapacity(count)
+        var y = sectionInset.top
+        var index = 0
+        while index < count {
+            let rowEnd = min(index + columnCount, count)
+            var rowHeight: CGFloat = 1
+            for item in index..<rowEnd { rowHeight = max(rowHeight, heights[item]) }
+            for item in index..<rowEnd {
+                let column = CGFloat(item - index)
+                frames.append(NSRect(x: sectionInset.left + column * pitch, y: y,
+                                     width: metrics.cellWidth, height: heights[item]))
+            }
+            y += rowHeight + verticalSpacing
+            index = rowEnd
+        }
+        self.frames = frames
+
+        let contentHeight = count == 0 ? 0 : y - verticalSpacing + sectionInset.bottom
+        // 内容不足一屏时按一屏高度给出，图标区下方的空白也能接收点击（取消选中）
+        let visibleHeight = collectionView.enclosingScrollView?.contentView.bounds.height
+            ?? collectionView.bounds.height
+        size = NSSize(width: width, height: max(contentHeight, visibleHeight))
+    }
+
+    override var collectionViewContentSize: NSSize { size }
+
+    override func layoutAttributesForElements(in rect: NSRect) -> [NSCollectionViewLayoutAttributes] {
+        var result: [NSCollectionViewLayoutAttributes] = []
+        for (item, frame) in frames.enumerated() where frame.intersects(rect) {
+            let attributes = NSCollectionViewLayoutAttributes(forItemWith: IndexPath(item: item, section: 0))
+            attributes.frame = frame
+            result.append(attributes)
+        }
+        return result
+    }
+
+    override func layoutAttributesForItem(at indexPath: IndexPath) -> NSCollectionViewLayoutAttributes? {
+        guard indexPath.item < frames.count else { return nil }
+        let attributes = NSCollectionViewLayoutAttributes(forItemWith: indexPath)
+        attributes.frame = frames[indexPath.item]
+        return attributes
+    }
+
+    /// 窗格宽度变化才需要重排列数；纵向滚动不重排
+    override func shouldInvalidateLayout(forBoundsChange newBounds: NSRect) -> Bool {
+        guard let collectionView else { return false }
+        return abs(newBounds.width - collectionView.bounds.width) > 0.5
+    }
+}
 
 /// 计算文件名在给定宽度下需要几行：短名字只占一行，长名字最多四行。
 private func iconNameLineCount(_ name: String, width: CGFloat, font: NSFont) -> Int {
@@ -406,10 +531,11 @@ final class IconCollectionViewItem: NSCollectionViewItem {
             nameLabel.leadingAnchor.constraint(equalTo: tileView.leadingAnchor, constant: 2),
             nameLabel.trailingAnchor.constraint(equalTo: tileView.trailingAnchor, constant: -2),
             nameHeightConstraint,
-            // 灰底只包住图标与文件名；同行有长名字时不再向下多出一截空白
+            // 灰底只包住图标与文件名；同行有长名字时不再向下多出一截空白。
+            // 左右各留 1pt：相邻格子的间距 + 2pt 就是两个灰底之间的实际距离。
             selectionBackgroundView.topAnchor.constraint(equalTo: tileView.topAnchor, constant: 2),
-            selectionBackgroundView.leadingAnchor.constraint(equalTo: tileView.leadingAnchor, constant: 2),
-            selectionBackgroundView.trailingAnchor.constraint(equalTo: tileView.trailingAnchor, constant: -2),
+            selectionBackgroundView.leadingAnchor.constraint(equalTo: tileView.leadingAnchor, constant: 1),
+            selectionBackgroundView.trailingAnchor.constraint(equalTo: tileView.trailingAnchor, constant: -1),
             selectionBackgroundView.bottomAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 2)
         ])
     }
@@ -418,16 +544,15 @@ final class IconCollectionViewItem: NSCollectionViewItem {
         didSet { updateHighlight() }
     }
 
-    func configure(with item: FileItem, paneIndex: Int) {
+    func configure(with item: FileItem, paneIndex: Int, cellWidth: CGFloat, iconSize: CGFloat) {
         self.paneIndex = paneIndex
-        let iconSize = AppSettings.iconSize(for: paneIndex)
         iconSizeConstraint.constant = iconSize
         let textSize = AppSettings.textSize(for: paneIndex)
         let font = NSFont.systemFont(ofSize: textSize)
         nameLabel.font = font
-        // 每个文件按自己的名字长度占 1~4 行，格子高度由 sizeForItemAt 同步
+        // 每个文件按自己的名字长度占 1~4 行，格子高度由布局同步
         let lines = iconNameLineCount(item.displayName,
-                                      width: iconCellWidth(iconSize: iconSize) - 4,
+                                      width: max(20, cellWidth - 4),
                                       font: font)
         nameLabel.maximumNumberOfLines = lines
         nameHeightConstraint.constant = ceil(textSize * 1.32) * CGFloat(lines)
@@ -925,38 +1050,39 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         cell.textField?.frame = NSRect(x: left, y: 3, width: width, height: max(18, cell.bounds.height - 6))
     }
 
-    /// 图标格子：宽度固定为「图标 + 少量文字边距」，剩余空白留在窗格右侧，
-    /// 不再把多余宽度均分到每列，避免放大图标后图标之间出现大片空隙。
+    /// 当前窗格实际使用的图标大小（取设置里的值）
+    private var currentIconSize: CGFloat { AppSettings.iconSize(for: index) }
+
+    /// 图标格子：宽度固定为「图标 + 少量文字边距」，剩余宽度按列间距均分铺满一行。
     /// 高度 = 图标 + 图标与文字间距 + 文件名行数（1~4）行高 + 上下留白。
     /// 同一行所有格子用行内最长文件名所需的高度；行与行之间再留固定间距，
     /// 所以名字短的那几行图标会更紧凑。
     private func iconCellSize(lines: Int = 1) -> NSSize {
-        let iconSize = AppSettings.iconSize(for: index)
+        let iconSize = currentIconSize
         let textSize = AppSettings.textSize(for: index)
         let lineHeight = ceil(textSize * 1.32)
         let cellHeight = 4 + iconSize + 4 + lineHeight * CGFloat(lines) + 6
         return NSSize(width: iconCellWidth(iconSize: iconSize), height: cellHeight)
     }
 
-    /// 当前窗格宽度下每行能排几个图标；与 NSCollectionViewFlowLayout 的固定
-    /// itemSize + 文件间距一致，保证行数统计和实际排布相同。
+    /// 当前窗格宽度下每行能排几个图标；与 IconGridLayout 用同一套算法，
+    /// 保证按行统计行高与实际排布完全一致。
     private func iconGridColumnCount() -> Int {
-        let width = max(0, collectionView.bounds.width)
-        let cellWidth = iconCellWidth(iconSize: AppSettings.iconSize(for: index))
-        let inset: CGFloat = 8
-        let spacing = fileSpacing()
-        return max(1, Int(floor((width - inset * 2 + spacing) / (cellWidth + spacing))))
+        let cellWidth = iconCellWidth(iconSize: currentIconSize)
+        return iconGridMetrics(width: max(0, collectionView.bounds.width),
+                               cellWidth: cellWidth, spacing: fileSpacing()).columnCount
     }
 
     /// 取某一行中最长文件名所需的行数（1~4），整行共用该高度。
     /// 每行高度只由本行内容决定，下一行与本行之间再留固定的 fileLineSpacing，
     /// 所以文件名短的行会更紧凑，不会因为别处有四五行的名字而被整体撑开。
-    private func iconRowLineCount(forItemAt item: Int) -> Int {
+    /// cellWidth 传布局实际使用的格子宽度（铺满一行时可能比标称宽度窄几 pt）。
+    private func iconRowLineCount(forItemAt item: Int, cellWidth: CGFloat) -> Int {
         let columns = iconGridColumnCount()
         let rowStart = item - item % columns
         let rowEnd = min(rowStart + columns, displayedItems.count)
         let font = NSFont.systemFont(ofSize: AppSettings.textSize(for: index))
-        let textWidth = iconCellWidth(iconSize: AppSettings.iconSize(for: index)) - 4
+        let textWidth = max(20, cellWidth - 4)
         var lines = 1
         for i in rowStart..<rowEnd {
             lines = max(lines, iconNameLineCount(displayedItems[i].displayName, width: textWidth, font: font))
@@ -964,12 +1090,29 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         return lines
     }
 
-    private func configureCollectionView() {
-        let layout = NSCollectionViewFlowLayout()
-        layout.itemSize = iconCellSize()
-        layout.minimumInteritemSpacing = fileSpacing()
-        layout.minimumLineSpacing = fileLineSpacing()
+    /// 把当前图标大小 / 文件间距同步到网格布局
+    private func updateGridLayout(_ layout: IconGridLayout) {
+        layout.itemWidth = iconCellWidth(iconSize: currentIconSize)
+        layout.horizontalSpacing = max(0, fileSpacing())
+        layout.verticalSpacing = max(0, fileLineSpacing())
         layout.sectionInset = NSEdgeInsets(top: 6, left: 8, bottom: 8, right: 8)
+    }
+
+    /// 布局当前实际使用的格子宽度：图标与文件名按这个宽度折行，避免与格子对不上
+    private var effectiveIconCellWidth: CGFloat {
+        let nominal = iconCellWidth(iconSize: currentIconSize)
+        guard let layout = collectionView.collectionViewLayout as? IconGridLayout,
+              layout.effectiveItemWidth > 0 else { return nominal }
+        return layout.effectiveItemWidth
+    }
+
+    private func configureCollectionView() {
+        let layout = IconGridLayout()
+        layout.itemHeightProvider = { [weak self] item, cellWidth in
+            guard let self, item < self.displayedItems.count else { return 0 }
+            return self.iconCellSize(lines: self.iconRowLineCount(forItemAt: item, cellWidth: cellWidth)).height
+        }
+        updateGridLayout(layout)
         collectionView.collectionViewLayout = layout
         collectionView.dataSource = self
         collectionView.delegate = self
@@ -1036,11 +1179,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     @objc func applyAppearanceSettings() {
-        if let layout = collectionView.collectionViewLayout as? NSCollectionViewFlowLayout {
-            layout.itemSize = iconCellSize()
-            layout.minimumInteritemSpacing = fileSpacing()
-            layout.minimumLineSpacing = fileLineSpacing()
-            layout.sectionInset = NSEdgeInsets(top: 6, left: 8, bottom: 8, right: 8)
+        if let layout = collectionView.collectionViewLayout as? IconGridLayout {
+            updateGridLayout(layout)
             layout.invalidateLayout()
         }
         tableView.rowHeight = max(24, AppSettings.textSize(for: index) + 12)
@@ -1123,7 +1263,11 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             let gridWidth = collectionView.bounds.width
             if abs(gridWidth - lastGridWidth) > 1 {
                 lastGridWidth = gridWidth
-                (collectionView.collectionViewLayout as? NSCollectionViewFlowLayout)?.invalidateLayout()
+                // 列宽与图标大小都随窗格宽度变化，先同步布局参数再重排
+                if let layout = collectionView.collectionViewLayout as? IconGridLayout {
+                    updateGridLayout(layout)
+                    layout.invalidateLayout()
+                }
             }
         }
     }
@@ -2501,7 +2645,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
         let item = collectionView.makeItem(withIdentifier: itemIdentifier, for: indexPath)
         guard let iconItem = item as? IconCollectionViewItem, indexPath.item < displayedItems.count else { return item }
-        iconItem.configure(with: displayedItems[indexPath.item], paneIndex: index)
+        iconItem.configure(with: displayedItems[indexPath.item], paneIndex: index,
+                           cellWidth: effectiveIconCellWidth, iconSize: currentIconSize)
         // 只给真正进入可视范围的格子排缩略图任务；大图目录不再在进入时全量解码
         requestThumbnailIfNeeded(at: indexPath.item)
         return iconItem
@@ -2590,7 +2735,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     func collectionView(_ collectionView: NSCollectionView, layout collectionViewLayout: NSCollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> NSSize {
         guard indexPath.item < displayedItems.count else { return iconCellSize() }
-        return iconCellSize(lines: iconRowLineCount(forItemAt: indexPath.item))
+        return iconCellSize(lines: iconRowLineCount(forItemAt: indexPath.item,
+                                                   cellWidth: effectiveIconCellWidth))
     }
 
     // MARK: - 供菜单校验使用

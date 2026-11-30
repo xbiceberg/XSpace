@@ -441,14 +441,17 @@ enum AppSettings {
 
     // MARK: - 外观：每个窗格的图标与文字大小
 
+    /// 图标大小默认值（pt）：三个窗格统一 56pt
+    static let defaultIconSize: CGFloat = 56
+
     static func iconSize(for index: Int) -> CGFloat {
-        let values = defaults.array(forKey: iconSizesKey) as? [Double] ?? [64, 64, 64]
-        return CGFloat(values[safe: index] ?? 64)
+        let values = defaults.array(forKey: iconSizesKey) as? [Double] ?? [defaultIconSize, defaultIconSize, defaultIconSize]
+        return CGFloat(values[safe: index] ?? defaultIconSize)
     }
 
     static func setIconSize(_ size: CGFloat, for index: Int) {
-        var values = (defaults.array(forKey: iconSizesKey) as? [Double] ?? [64, 64, 64])
-        while values.count < PaneLayout.maxPanes { values.append(64) }
+        var values = (defaults.array(forKey: iconSizesKey) as? [Double] ?? [defaultIconSize, defaultIconSize, defaultIconSize])
+        while values.count < PaneLayout.maxPanes { values.append(defaultIconSize) }
         guard values.indices.contains(index) else { return }
         values[index] = Double(size)
         defaults.set(values, forKey: iconSizesKey)
