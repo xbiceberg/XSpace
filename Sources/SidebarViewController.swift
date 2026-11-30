@@ -196,10 +196,13 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
     }
 
-    /// 整窗壁纸生效时侧边栏改为半透明，让同一张壁纸连续透出
+    /// 整窗壁纸生效时侧边栏保留一点通透感，让同一张壁纸连续透出；
+    /// 不透明度 0.90：壁纸只透出 10%，文字与图标始终清晰。
+    private static let wallpaperOpacity: CGFloat = 0.90
+
     func setWorkspaceWallpaperActive(_ active: Bool) {
         let color = active
-            ? NSColor.windowBackgroundColor.withAlphaComponent(0.55)
+            ? NSColor.windowBackgroundColor.withAlphaComponent(Self.wallpaperOpacity)
             : NSColor.windowBackgroundColor
         view.layer?.backgroundColor = color.cgColor
     }
