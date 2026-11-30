@@ -56,8 +56,8 @@ enum WindowsCursorConverter {
         let cursors = assembledCursors(from: parsedByID, sourceKeys: Set(parsedByID.keys))
         let sourceFrames = parsedByID.values.reduce(0) { $0 + $1.frameCount }
 
-        let name = (themeName ?? files.first?.deletingPathExtension().lastPathComponent ?? "Windows 光标")
-        return try writeTheme(name: name, author: "Windows 光标导入", cursors: cursors,
+        let name = (themeName ?? files.first?.deletingPathExtension().lastPathComponent ?? L("Windows 光标"))
+        return try writeTheme(name: name, author: L("Windows 光标导入"), cursors: cursors,
                               sourceCursorCount: parsedByID.count, sourceFrames: sourceFrames,
                               sources: sources, roles: roles, skipped: 0)
     }
@@ -134,7 +134,7 @@ enum WindowsCursorConverter {
         let cursors = assembledCursors(from: parsedByID, sourceKeys: Set(parsedByID.keys))
         let sourceFrames = parsedByID.values.reduce(0) { $0 + $1.frameCount }
 
-        return try writeTheme(name: name, author: "Windows 光标导入 · INF", cursors: cursors,
+        return try writeTheme(name: name, author: L("Windows 光标导入 · INF"), cursors: cursors,
                               sourceCursorCount: parsedByID.count, sourceFrames: sourceFrames,
                               sources: sources, roles: roles, skipped: skipped)
     }
@@ -260,23 +260,23 @@ enum WindowsCursorConverter {
     /// 友好的光标状态名称，供编辑窗口显示
     static func cursorDisplayName(for identifier: String) -> String {
         let names: [String: String] = [
-            "com.apple.coregraphics.Arrow": "普通选择（箭头）",
-            "com.apple.coregraphics.IBeam": "文本选择",
-            "com.apple.coregraphics.Wait": "等待 / 忙碌",
-            "com.apple.coregraphics.Move": "移动",
-            "com.apple.cursor.2": "链接选择",
-            "com.apple.cursor.3": "不可用",
-            "com.apple.cursor.4": "后台工作",
-            "com.apple.cursor.7": "精确选择 / 十字",
-            "com.apple.cursor.10": "定位选择",
-            "com.apple.cursor.13": "手写",
-            "com.apple.cursor.16": "替代选择",
-            "com.apple.cursor.19": "水平调整大小",
-            "com.apple.cursor.23": "垂直调整大小",
-            "com.apple.cursor.30": "对角调整 2",
-            "com.apple.cursor.34": "对角调整 1",
-            "com.apple.cursor.40": "帮助选择",
-            "com.apple.cursor.41": "人员选择"
+            "com.apple.coregraphics.Arrow": L("普通选择（箭头）"),
+            "com.apple.coregraphics.IBeam": L("文本选择"),
+            "com.apple.coregraphics.Wait": L("等待 / 忙碌"),
+            "com.apple.coregraphics.Move": L("移动"),
+            "com.apple.cursor.2": L("链接选择"),
+            "com.apple.cursor.3": L("不可用"),
+            "com.apple.cursor.4": L("后台工作"),
+            "com.apple.cursor.7": L("精确选择 / 十字"),
+            "com.apple.cursor.10": L("定位选择"),
+            "com.apple.cursor.13": L("手写"),
+            "com.apple.cursor.16": L("替代选择"),
+            "com.apple.cursor.19": L("水平调整大小"),
+            "com.apple.cursor.23": L("垂直调整大小"),
+            "com.apple.cursor.30": L("对角调整 2"),
+            "com.apple.cursor.34": L("对角调整 1"),
+            "com.apple.cursor.40": L("帮助选择"),
+            "com.apple.cursor.41": L("人员选择")
         ]
         return names[identifier] ?? identifier
     }
@@ -297,10 +297,10 @@ enum WindowsCursorConverter {
 
         var errorDescription: String? {
             switch self {
-            case .noCursorFiles: return "目录中没有找到 .ani 或 .cur 文件。"
-            case .unsupportedFile: return "无法识别该光标文件，仅支持 Windows .ani / .cur。"
-            case .writeFailed: return "写入 .cape 主题文件失败。"
-            case .infParseFailed: return "无法解析该 INF 文件，请确认是正确的 Windows 光标安装配置。"
+            case .noCursorFiles: return L("目录中没有找到 .ani 或 .cur 文件。")
+            case .unsupportedFile: return L("无法识别该光标文件，仅支持 Windows .ani / .cur。")
+            case .writeFailed: return L("写入 .cape 主题文件失败。")
+            case .infParseFailed: return L("无法解析该 INF 文件，请确认是正确的 Windows 光标安装配置。")
             }
         }
     }

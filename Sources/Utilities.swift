@@ -40,7 +40,7 @@ enum ScreenCapture {
         }
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH-mm-ss"
-        let base = "XSpace 截图 \(formatter.string(from: Date()))"
+        let base = L("XSpace 截图 \(formatter.string(from: Date()))")
         var url = directory.appendingPathComponent("\(base).png")
         var index = 2
         while FileManager.default.fileExists(atPath: url.path) {
@@ -1093,18 +1093,18 @@ final class ScreenshotEditorController: NSObject {
             button.target = self
             button.action = #selector(chooseColor(_:))
             button.tag = 100 + index
-            button.toolTip = "标注颜色"
+            button.toolTip = L("标注颜色")
             colorButtons.append(button)
         }
 
         // 与系统截图一致：颜色 / 矩形·椭圆·画笔·箭头·马赛克·文字 / 撤销·保存 / 取消·完成
         let toolSpecs: [(ScreenshotEditorView.Tool, [String], String)] = [
-            (.rectangle, ["rectangle"], "矩形"),
-            (.ellipse, ["circle"], "椭圆"),
-            (.pen, ["pencil"], "画笔"),
-            (.arrow, ["arrow.up.right", "arrow.right"], "箭头"),
-            (.mosaic, ["square.grid.3x3", "square.dashed"], "马赛克：按住鼠标涂抹"),
-            (.text, ["t.square", "textformat"], "文字")
+            (.rectangle, ["rectangle"], L("矩形")),
+            (.ellipse, ["circle"], L("椭圆")),
+            (.pen, ["pencil"], L("画笔")),
+            (.arrow, ["arrow.up.right", "arrow.right"], L("箭头")),
+            (.mosaic, ["square.grid.3x3", "square.dashed"], L("马赛克：按住鼠标涂抹")),
+            (.text, ["t.square", "textformat"], L("文字"))
         ]
         for (tool, symbols, tip) in toolSpecs {
             let button = makeIconButton(symbols: symbols, tooltip: tip, action: #selector(chooseTool(_:)))
@@ -1112,10 +1112,10 @@ final class ScreenshotEditorController: NSObject {
             toolButtons.append(button)
         }
 
-        let undo = makeIconButton(symbols: ["arrow.uturn.backward"], tooltip: "撤销上一个标注", action: #selector(undo))
-        let download = makeIconButton(symbols: ["square.and.arrow.down"], tooltip: "保存截图", action: #selector(saveAndClose))
-        let cancel = makeIconButton(symbols: ["xmark"], tooltip: "取消截图（Esc）", action: #selector(close), tint: .systemRed)
-        let done = makeIconButton(symbols: ["checkmark"], tooltip: "完成并复制到剪贴板", action: #selector(copyAndClose), tint: .systemGreen)
+        let undo = makeIconButton(symbols: ["arrow.uturn.backward"], tooltip: L("撤销上一个标注"), action: #selector(undo))
+        let download = makeIconButton(symbols: ["square.and.arrow.down"], tooltip: L("保存截图"), action: #selector(saveAndClose))
+        let cancel = makeIconButton(symbols: ["xmark"], tooltip: L("取消截图（Esc）"), action: #selector(close), tint: .systemRed)
+        let done = makeIconButton(symbols: ["checkmark"], tooltip: L("完成并复制到剪贴板"), action: #selector(copyAndClose), tint: .systemGreen)
         actionButtons = [undo, download, cancel, done]
 
         fontSizeControl.removeAllItems()
@@ -1127,7 +1127,7 @@ final class ScreenshotEditorController: NSObject {
         fontSizeControl.controlSize = .small
         fontSizeControl.font = NSFont.systemFont(ofSize: 11)
         fontSizeControl.appearance = NSAppearance(named: .darkAqua)
-        fontSizeControl.toolTip = "文字字号"
+        fontSizeControl.toolTip = L("文字字号")
         fontSizeControl.isHidden = true
 
         for _ in 0..<3 {
@@ -1530,7 +1530,7 @@ enum Dialog {
         alert.alertStyle = .warning
         alert.messageText = title
         alert.informativeText = message
-        alert.addButton(withTitle: "好")
+        alert.addButton(withTitle: L("好"))
         if let window {
             alert.beginSheetModal(for: window) { _ in }
         } else {
@@ -1538,23 +1538,23 @@ enum Dialog {
         }
     }
 
-    static func confirm(title: String, message: String, confirmTitle: String = "确定", window: NSWindow? = nil) -> Bool {
+    static func confirm(title: String, message: String, confirmTitle: String = L("确定"), window: NSWindow? = nil) -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = title
         alert.informativeText = message
         alert.addButton(withTitle: confirmTitle)
-        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: L("取消"))
         return alert.runModal() == .alertFirstButtonReturn
     }
 
-    static func textInput(title: String, message: String, defaultValue: String = "", confirmTitle: String = "确定", window: NSWindow?) -> String? {
+    static func textInput(title: String, message: String, defaultValue: String = "", confirmTitle: String = L("确定"), window: NSWindow?) -> String? {
         let alert = NSAlert()
         alert.alertStyle = .informational
         alert.messageText = title
         alert.informativeText = message
         alert.addButton(withTitle: confirmTitle)
-        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: L("取消"))
         let field = NSTextField(string: defaultValue)
         field.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
         alert.accessoryView = field
@@ -1570,14 +1570,14 @@ enum Dialog {
     static func chooseConflict(fileName: String, existingName: String) -> ConflictChoice {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "目标位置已存在同名文件"
-        alert.informativeText = "「\(fileName)」与现有的「\(existingName)」内容不同。\n\n"
-            + "替换：用新文件覆盖现有文件\n"
-            + "改名：自动在文件名后加编号（保留两份）\n"
-            + "取消：跳过此文件，不做改动"
-        alert.addButton(withTitle: "替换")
-        alert.addButton(withTitle: "改名")
-        alert.addButton(withTitle: "取消")
+        alert.messageText = L("目标位置已存在同名文件")
+        alert.informativeText = L("「\(fileName)」与现有的「\(existingName)」内容不同。\n\n")
+            + L("替换：用新文件覆盖现有文件\n")
+            + L("改名：自动在文件名后加编号（保留两份）\n")
+            + L("取消：跳过此文件，不做改动")
+        alert.addButton(withTitle: L("替换"))
+        alert.addButton(withTitle: L("改名"))
+        alert.addButton(withTitle: L("取消"))
         switch alert.runModal() {
         case .alertFirstButtonReturn: return .replace
         case .alertSecondButtonReturn: return .rename
@@ -1743,13 +1743,13 @@ enum FileOperations {
                     pairs.append((url, destination))
                 }
             } catch {
-                Dialog.alert(title: "操作失败", message: "\(url.lastPathComponent)：\(error.localizedDescription)")
+                Dialog.alert(title: L("操作失败"), message: "\(url.lastPathComponent)：\(error.localizedDescription)")
             }
         }
         let total = pairs.count + identicalDedup.count
         if total > 0 {
-            let verb = effectiveMove ? "移动" : "复制"
-            FileUndoStack.shared.record("\(verb) \(total) 个项目") {
+            let verb = effectiveMove ? L("移动") : L("复制")
+            FileUndoStack.shared.record(L("\(verb) \(total) 个项目")) {
                 for pair in pairs.reversed() {
                     if effectiveMove {
                         _ = UndoIO.move(pair.destination, to: pair.source)
@@ -1785,10 +1785,10 @@ enum FileOperations {
             }
         }
         if !failures.isEmpty {
-            Dialog.alert(title: "无法移到废纸篓", message: failures.joined(separator: "\n"))
+            Dialog.alert(title: L("无法移到废纸篓"), message: failures.joined(separator: "\n"))
         }
         if !pairs.isEmpty {
-            FileUndoStack.shared.record("移到废纸篓 \(pairs.count) 个项目") {
+            FileUndoStack.shared.record(L("移到废纸篓 \(pairs.count) 个项目")) {
                 for pair in pairs.reversed() {
                     _ = UndoIO.move(pair.trashed, to: pair.source)
                 }
@@ -1800,19 +1800,19 @@ enum FileOperations {
         let url = uniqueURL(for: directory.appendingPathComponent(name))
         do {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
-            FileUndoStack.shared.record("新建文件夹") {
+            FileUndoStack.shared.record(L("新建文件夹")) {
                 _ = UndoIO.remove(url)
             }
             return url
         } catch {
-            Dialog.alert(title: "无法新建文件夹", message: error.localizedDescription)
+            Dialog.alert(title: L("无法新建文件夹"), message: error.localizedDescription)
             return nil
         }
     }
 
     static func openInTerminal(_ url: URL) {
         guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else {
-            Dialog.alert(title: "无法打开终端", message: "找不到终端应用")
+            Dialog.alert(title: L("无法打开终端"), message: L("找不到终端应用"))
             return
         }
         NSWorkspace.shared.open([url], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)

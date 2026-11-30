@@ -127,25 +127,25 @@ enum ContextMenuItemID: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .open: return "打开"
-        case .openAlways: return "始终以此方式打开"
-        case .openInOtherPane: return "在新窗格中打开"
-        case .openInNewWindow: return "新窗口打开"
-        case .openInTerminal: return "在终端打开"
+        case .open: return L("打开")
+        case .openAlways: return L("始终以此方式打开")
+        case .openInOtherPane: return L("在新窗格中打开")
+        case .openInNewWindow: return L("新窗口打开")
+        case .openInTerminal: return L("在终端打开")
         case .separatorAfterOpen, .separatorAfterHash, .separatorAfterRename,
-             .separatorAfterPaste, .separatorBeforeRefresh: return "—— 分割线 ——"
-        case .newFolder: return "新建文件夹"
-        case .deletePermanently: return "直接删除"
-        case .computeHash: return "计算哈希值"
-        case .rename: return "重命名"
-        case .cut: return "剪切"
-        case .copy: return "复制"
-        case .paste: return "粘贴到此处"
-        case .trash: return "移到废纸篓"
-        case .copyPath: return "拷贝路径"
-        case .revealInFinder: return "在访达中显示"
-        case .showInfo: return "显示简介"
-        case .refresh: return "刷新"
+             .separatorAfterPaste, .separatorBeforeRefresh: return L("—— 分割线 ——")
+        case .newFolder: return L("新建文件夹")
+        case .deletePermanently: return L("直接删除")
+        case .computeHash: return L("计算哈希值")
+        case .rename: return L("重命名")
+        case .cut: return L("剪切")
+        case .copy: return L("复制")
+        case .paste: return L("粘贴到此处")
+        case .trash: return L("移到废纸篓")
+        case .copyPath: return L("拷贝路径")
+        case .revealInFinder: return L("在访达中显示")
+        case .showInfo: return L("显示简介")
+        case .refresh: return L("刷新")
         case .sevenZip: return "7-Zip"
         }
     }
@@ -176,12 +176,12 @@ enum PaneLayout: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .single: return "单窗口"
-        case .twoRows: return "双窗口（上下）"
-        case .twoColumns: return "双窗口（左右）"
-        case .threeLeftOne: return "三窗口（左一右二）"
-        case .threeLeftTwo: return "三窗口（左二右一）"
-        case .four: return "四窗口"
+        case .single: return L("单窗口")
+        case .twoRows: return L("双窗口（上下）")
+        case .twoColumns: return L("双窗口（左右）")
+        case .threeLeftOne: return L("三窗口（左一右二）")
+        case .threeLeftTwo: return L("三窗口（左二右一）")
+        case .four: return L("四窗口")
         }
     }
 
@@ -200,10 +200,10 @@ enum WallpaperFillMode: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .stretch: return "拉伸"
-        case .tile: return "平铺"
-        case .center: return "居中"
-        case .fill: return "填充"
+        case .stretch: return L("拉伸")
+        case .tile: return L("平铺")
+        case .center: return L("居中")
+        case .fill: return L("填充")
         }
     }
 
@@ -226,6 +226,7 @@ enum AppSettings {
     private static let hiddenKey = "qspacelite.showHiddenFiles"
     private static let hideKnownExtensionsKey = "qspacelite.hideKnownExtensions"
     private static let sidebarKey = "qspacelite.sidebarVisible"
+    private static let languageKey = "qspacelite.language"
     private static let confirmTrashKey = "qspacelite.confirmTrash"
     private static let confirmDeleteKey = "qspacelite.confirmDelete"
     private static let modesKey = "qspacelite.viewModes"
@@ -333,12 +334,12 @@ enum AppSettings {
             fm.urls(for: kind, in: .userDomainMask).first?.path ?? home.appendingPathComponent(fallback).path
         }
         return [
-            QuickAccessItem(title: "个人", path: home.path, icon: "house"),
-            QuickAccessItem(title: "桌面", path: dir(.desktopDirectory, "Desktop"), icon: "rectangle.on.rectangle"),
-            QuickAccessItem(title: "文稿", path: dir(.documentDirectory, "Documents"), icon: "doc.text.fill"),
-            QuickAccessItem(title: "下载", path: dir(.downloadsDirectory, "Downloads"), icon: "arrow.down.circle"),
-            QuickAccessItem(title: "图片", path: dir(.picturesDirectory, "Pictures"), icon: "photo"),
-            QuickAccessItem(title: "应用程序", path: "/Applications", icon: "app.dashed")
+            QuickAccessItem(title: L("个人"), path: home.path, icon: "house"),
+            QuickAccessItem(title: L("桌面"), path: dir(.desktopDirectory, "Desktop"), icon: "rectangle.on.rectangle"),
+            QuickAccessItem(title: L("文稿"), path: dir(.documentDirectory, "Documents"), icon: "doc.text.fill"),
+            QuickAccessItem(title: L("下载"), path: dir(.downloadsDirectory, "Downloads"), icon: "arrow.down.circle"),
+            QuickAccessItem(title: L("图片"), path: dir(.picturesDirectory, "Pictures"), icon: "photo"),
+            QuickAccessItem(title: L("应用程序"), path: "/Applications", icon: "app.dashed")
         ]
     }
 
@@ -390,6 +391,15 @@ enum AppSettings {
     static var sidebarVisible: Bool {
         get { defaults.object(forKey: sidebarKey) as? Bool ?? true }
         set { defaults.set(newValue, forKey: sidebarKey) }
+    }
+
+    /// 界面语言。默认中文，切换时会发通知让界面立即刷新。
+    static var language: AppLanguage {
+        get { AppLanguage(rawValue: defaults.string(forKey: languageKey) ?? "") ?? .chinese }
+        set {
+            defaults.set(newValue.rawValue, forKey: languageKey)
+            NotificationCenter.default.post(name: .xspaceLanguageChanged, object: nil)
+        }
     }
 
     /// 主窗口的窗格布局，默认保持原来的「三窗口（左一右二）」
@@ -827,4 +837,5 @@ extension Notification.Name {
     static let xspaceUndoSettingsChanged = Notification.Name("xspace.undoSettingsChanged")
     static let xspaceSelectAllShortcutChanged = Notification.Name("xspace.selectAllShortcutChanged")
     static let xspaceFileIconsChanged = Notification.Name("xspace.fileIconsChanged")
+    static let xspaceLanguageChanged = Notification.Name("xspace.languageChanged")
 }

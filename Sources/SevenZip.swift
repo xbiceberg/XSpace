@@ -57,7 +57,7 @@ enum SevenZip {
     @discardableResult
     static func run(_ args: [String]) -> RunResult {
         guard let tool = toolURL, FileManager.default.isExecutableFile(atPath: tool.path) else {
-            return RunResult(stdout: "", stderr: "找不到 7zz 工具", code: -1)
+            return RunResult(stdout: "", stderr: L("找不到 7zz 工具"), code: -1)
         }
         let process = Process()
         process.executableURL = tool
@@ -150,7 +150,7 @@ enum SevenZip {
     }
 
     static func compress(_ urls: [URL], to archive: URL, options: CompressOptions) -> RunResult {
-        guard !urls.isEmpty else { return RunResult(stdout: "", stderr: "没有要压缩的文件", code: -1) }
+        guard !urls.isEmpty else { return RunResult(stdout: "", stderr: L("没有要压缩的文件"), code: -1) }
         var args: [String] = ["a", "-t\(options.format)", "-y", "-mx=\(options.level)"]
         // ZIP 格式不支持自定义字典参数
         if options.format == "7z", options.dictionaryMB > 0 {

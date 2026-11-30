@@ -6,14 +6,14 @@ final class FileInfoWindowController: NSWindowController, NSWindowDelegate {
     private static var openWindows: [FileInfoWindowController] = []
 
     private let url: URL
-    private let copyButton = NSButton(title: "复制路径", target: nil, action: nil)
+    private let copyButton = NSButton(title: L("复制路径"), target: nil, action: nil)
 
     init(url: URL) {
         self.url = url
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 372),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
-        window.title = "简介"
+        window.title = L("简介")
         super.init(window: window)
         window.delegate = self
         buildUI()
@@ -66,7 +66,8 @@ final class FileInfoWindowController: NSWindowController, NSWindowDelegate {
         sizeText.textColor = .secondaryLabelColor
         root.addSubview(sizeText)
 
-        let dateText = NSTextField(labelWithString: "修改时间：\(item.modified.map { DateFormatterStore.medium.string(from: $0) } ?? "未知")")
+        let dateValue = item.modified.map { DateFormatterStore.medium.string(from: $0) } ?? L("未知")
+        let dateText = NSTextField(labelWithString: L("修改时间：") + dateValue)
         dateText.frame = NSRect(x: 98, y: 270, width: 250, height: 18)
         dateText.font = .systemFont(ofSize: 11)
         dateText.textColor = .secondaryLabelColor
@@ -83,20 +84,20 @@ final class FileInfoWindowController: NSWindowController, NSWindowDelegate {
 
         addSeparator(y: 254, in: root)
 
-        let section = NSTextField(labelWithString: "通用：")
+        let section = NSTextField(labelWithString: L("通用："))
         section.frame = NSRect(x: 24, y: 230, width: 100, height: 20)
         section.font = .systemFont(ofSize: 12, weight: .semibold)
         root.addSubview(section)
 
         let byteText = ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file)
         var rows: [(String, String)] = [
-            ("种类：", item.kind),
-            ("大小：", "\(byteText)（\(item.size) 字节）"),
-            ("位置：", url.deletingLastPathComponent().path),
-            ("修改时间：", item.modified.map { DateFormatterStore.medium.string(from: $0) } ?? "未知"),
+            (L("种类："), item.kind),
+            (L("大小："), L("\(byteText)（\(item.size) 字节）")),
+            (L("位置："), url.deletingLastPathComponent().path),
+            (L("修改时间："), item.modified.map { DateFormatterStore.medium.string(from: $0) } ?? L("未知")),
         ]
         if let creation {
-            rows.insert(("创建时间：", DateFormatterStore.medium.string(from: creation)), at: 3)
+            rows.insert((L("创建时间："), DateFormatterStore.medium.string(from: creation)), at: 3)
         }
 
         var y: CGFloat = 204
@@ -130,9 +131,9 @@ final class FileInfoWindowController: NSWindowController, NSWindowDelegate {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(path, forType: .string)
-        copyButton.title = "已复制"
+        copyButton.title = L("已复制")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-            self?.copyButton.title = "复制路径"
+            self?.copyButton.title = L("复制路径")
         }
     }
 }

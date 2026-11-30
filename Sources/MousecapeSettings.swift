@@ -53,7 +53,7 @@ enum MousecapeThemes {
     static func parse(_ url: URL) -> MousecapeTheme? {
         guard let dict = NSDictionary(contentsOf: url) else { return nil }
         let name = dict["CapeName"] as? String ?? url.deletingPathExtension().lastPathComponent
-        let author = dict["Author"] as? String ?? "未知作者"
+        let author = dict["Author"] as? String ?? L("未知作者")
         let identifier = dict["Identifier"] as? String ?? ""
         return MousecapeTheme(url: url, name: name, author: author,
                               identifier: identifier, preview: previewImage(from: dict))
@@ -187,18 +187,18 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
 
         // 状态卡片
         addSubview(SettingCardView(frame: NSRect(x: 16, y: 388, width: 528, height: 116)))
-        addSubview(label("鼠标光标", frame: NSRect(x: 34, y: 476, width: 76, height: 20),
+        addSubview(label(L("鼠标光标"), frame: NSRect(x: 34, y: 476, width: 76, height: 20),
                         alignment: .right, font: titleFont))
         statusLabel = label("", frame: NSRect(x: 118, y: 476, width: 400, height: 20),
                             font: NSFont.systemFont(ofSize: 12, weight: .medium))
         addSubview(statusLabel)
-        addSubview(note("兼容 Mousecape 的 .cape 主题；应用后立即在系统范围生效。",
+        addSubview(note(L("兼容 Mousecape 的 .cape 主题；应用后立即在系统范围生效。"),
                         frame: NSRect(x: 118, y: 452, width: 410, height: 18)))
-        let reset = NSButton(title: "恢复系统默认", target: self, action: #selector(resetCursors))
+        let reset = NSButton(title: L("恢复系统默认"), target: self, action: #selector(resetCursors))
         reset.frame = NSRect(x: 118, y: 410, width: 130, height: 28)
         reset.bezelStyle = .rounded
         addSubview(reset)
-        let openDir = NSButton(title: "打开主题目录", target: self, action: #selector(openThemeDirectory))
+        let openDir = NSButton(title: L("打开主题目录"), target: self, action: #selector(openThemeDirectory))
         openDir.frame = NSRect(x: 256, y: 410, width: 130, height: 28)
         openDir.bezelStyle = .rounded
         addSubview(openDir)
@@ -220,7 +220,7 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
         tableView.target = self
         tableView.doubleAction = #selector(openCursorEditor)
         tableView.style = .inset
-        for (index, title) in ["", "名称", "作者"].enumerated() {
+        for (index, title) in ["", L("名称"), L("作者")].enumerated() {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("col\(index)"))
             column.title = title
             column.width = [44, 270, 170][index]
@@ -228,51 +228,51 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
         }
 
         // 操作按钮：一行排开，INF 转换紧挨「导入 .cape」
-        applyButton = makeButton("应用所选主题", NSRect(x: 28, y: 136, width: 104, height: 28),
+        applyButton = makeButton(L("应用所选主题"), NSRect(x: 28, y: 136, width: 104, height: 28),
                                  #selector(applySelectedTheme))
         addSubview(applyButton)
-        let importButton = makeButton("导入 .cape", NSRect(x: 140, y: 136, width: 100, height: 28),
+        let importButton = makeButton(L("导入 .cape"), NSRect(x: 140, y: 136, width: 100, height: 28),
                                       #selector(importTheme))
         addSubview(importButton)
         let infButton = makeButton("INF → .cape", NSRect(x: 248, y: 136, width: 110, height: 28),
                                    #selector(importINFTheme))
         addSubview(infButton)
-        deleteButton = makeButton("移除", NSRect(x: 366, y: 136, width: 72, height: 28),
+        deleteButton = makeButton(L("移除"), NSRect(x: 366, y: 136, width: 72, height: 28),
                                   #selector(deleteTheme))
         addSubview(deleteButton)
-        let refresh = makeButton("刷新", NSRect(x: 446, y: 136, width: 72, height: 28),
+        let refresh = makeButton(L("刷新"), NSRect(x: 446, y: 136, width: 72, height: 28),
                                  #selector(reload))
         addSubview(refresh)
 
         // 选项卡片
         addSubview(SettingCardView(frame: NSRect(x: 16, y: 16, width: 528, height: 112)))
-        let autoApply = NSButton(checkboxWithTitle: "启动时自动应用上次主题", target: self, action: #selector(toggleAutoApply(_:)))
+        let autoApply = NSButton(checkboxWithTitle: L("启动时自动应用上次主题"), target: self, action: #selector(toggleAutoApply(_:)))
         autoApply.frame = NSRect(x: 32, y: 94, width: 250, height: 20)
         autoApply.state = AppSettings.mousecapeAutoApply ? .on : .off
         autoApply.action = #selector(toggleAutoApply(_:))
         autoApply.target = self
         addSubview(autoApply)
-        let leftHanded = NSButton(checkboxWithTitle: "左手模式（镜像光标）", target: self, action: #selector(toggleLeftHanded(_:)))
+        let leftHanded = NSButton(checkboxWithTitle: L("左手模式（镜像光标）"), target: self, action: #selector(toggleLeftHanded(_:)))
         leftHanded.frame = NSRect(x: 300, y: 94, width: 220, height: 20)
         leftHanded.state = MousecapeBridge.isLeftHanded() ? .on : .off
         leftHanded.action = #selector(toggleLeftHanded(_:))
         leftHanded.target = self
         addSubview(leftHanded)
-        let vncStatic = NSButton(checkboxWithTitle: "VNC 兼容：Normal 箭头静态（仅首帧）", target: self, action: #selector(toggleVNCStatic(_:)))
+        let vncStatic = NSButton(checkboxWithTitle: L("VNC 兼容：Normal 箭头静态（仅首帧）"), target: self, action: #selector(toggleVNCStatic(_:)))
         vncStatic.frame = NSRect(x: 32, y: 70, width: 330, height: 20)
         vncStatic.state = AppSettings.mousecapeVNCStatic ? .on : .off
-        vncStatic.toolTip = "开启后只有 Normal 默认箭头取第一帧，其它光标仍保留动画。"
+        vncStatic.toolTip = L("开启后只有 Normal 默认箭头取第一帧，其它光标仍保留动画。")
         addSubview(vncStatic)
-        let launchAtLogin = NSButton(checkboxWithTitle: "开机自启动 XSpace", target: self, action: #selector(toggleLaunchAtLogin(_:)))
+        let launchAtLogin = NSButton(checkboxWithTitle: L("开机自启动 XSpace"), target: self, action: #selector(toggleLaunchAtLogin(_:)))
         launchAtLogin.frame = NSRect(x: 372, y: 70, width: 166, height: 20)
         launchAtLogin.state = LaunchAtLogin.isEnabled ? .on : .off
-        launchAtLogin.toolTip = "登录后自动运行 XSpace；配合「启动时自动应用上次主题」即可自动换图标。"
+        launchAtLogin.toolTip = L("登录后自动运行 XSpace；配合「启动时自动应用上次主题」即可自动换图标。")
         addSubview(launchAtLogin)
-        addSubview(note("双击主题可逐个更换光标状态的 ANI；「INF → .cape」按右键安装.inf 批量转换并映射光标类型。",
+        addSubview(note(L("双击主题可逐个更换光标状态的 ANI；「INF → .cape」按右键安装.inf 批量转换并映射光标类型。"),
                         frame: NSRect(x: 32, y: 48, width: 496, height: 16)))
-        addSubview(note("自启动 + 自动应用 = 登录后自动换图标；VNC 勾选后仅 Normal 箭头取首帧，其余保留动画。",
+        addSubview(note(L("自启动 + 自动应用 = 登录后自动换图标；VNC 勾选后仅 Normal 箭头取首帧，其余保留动画。"),
                         frame: NSRect(x: 32, y: 34, width: 496, height: 16)))
-        addSubview(note("核心代码：Alex Zielenski / Mousecape（个人非商业用途）；转换与界面为 XSpace 自研。",
+        addSubview(note(L("核心代码：Alex Zielenski / Mousecape（个人非商业用途）；转换与界面为 XSpace 自研。"),
                         frame: NSRect(x: 32, y: 20, width: 496, height: 16)))
     }
 
@@ -314,11 +314,11 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
         deleteButton.isEnabled = hasSelection
         let applied = MousecapeBridge.appliedCapeIdentifier()
         if applied.isEmpty {
-            statusLabel.stringValue = "当前：系统默认光标"
+            statusLabel.stringValue = L("当前：系统默认光标")
         } else if let theme = themes.first(where: { $0.identifier == applied }) {
-            statusLabel.stringValue = "当前：\(theme.name)"
+            statusLabel.stringValue = L("当前：\(theme.name)")
         } else {
-            statusLabel.stringValue = "当前：\(applied)（外部应用）"
+            statusLabel.stringValue = L("当前：\(applied)（外部应用）")
         }
     }
 
@@ -386,7 +386,7 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
             MousecapeBridge.startSessionMonitor(withPath: theme.url.path)
             updateControls()
         } else {
-            Dialog.alert(title: "应用失败", message: "无法应用“\(theme.name)”，请确认该文件是有效的 .cape 主题。")
+            Dialog.alert(title: L("应用失败"), message: L("无法应用“\(theme.name)”，请确认该文件是有效的 .cape 主题。"))
         }
     }
 
@@ -398,7 +398,7 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
 
     @objc private func importTheme() {
         let panel = NSOpenPanel()
-        panel.title = "导入光标主题"
+        panel.title = L("导入光标主题")
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
@@ -416,7 +416,7 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
                 try FileManager.default.copyItem(at: url, to: destination)
                 imported += 1
             } catch {
-                Dialog.alert(title: "导入失败", message: "\(url.lastPathComponent)：\(error.localizedDescription)")
+                Dialog.alert(title: L("导入失败"), message: "\(url.lastPathComponent)：\(error.localizedDescription)")
             }
         }
         reload()
@@ -430,8 +430,8 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
 
     @objc private func importINFTheme() {
         let panel = NSOpenPanel()
-        panel.title = "按 INF 批量转换光标"
-        panel.message = "选择光标包里的右键安装.inf（如“~右键安装.inf”）。"
+        panel.title = L("按 INF 批量转换光标")
+        panel.message = L("选择光标包里的右键安装.inf（如“~右键安装.inf”）。")
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
@@ -444,7 +444,7 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
         do {
             finishConversion(try WindowsCursorConverter.convert(inf: url))
         } catch {
-            Dialog.alert(title: "INF 转换失败", message: error.localizedDescription)
+            Dialog.alert(title: L("INF 转换失败"), message: error.localizedDescription)
         }
     }
 
@@ -453,19 +453,19 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
         if let index = themes.firstIndex(where: { $0.url.path == result.url.path }) {
             tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         }
-        let skippedText = result.skipped > 0 ? "（跳过 \(result.skipped) 个缺失文件）" : ""
-        Dialog.alert(title: "转换完成",
-                     message: "已生成主题“\(result.themeName)”：\(result.cursorCount) 种光标、\(result.frameCount) 帧动画，写入 \(result.identifierCount) 个 macOS 光标标识\(skippedText)。可在列表中选中并应用。")
+        let skippedText = result.skipped > 0 ? L("（跳过 \(result.skipped) 个缺失文件）") : ""
+        Dialog.alert(title: L("转换完成"),
+                     message: L("已生成主题“\(result.themeName)”：\(result.cursorCount) 种光标、\(result.frameCount) 帧动画，写入 \(result.identifierCount) 个 macOS 光标标识\(skippedText)。可在列表中选中并应用。"))
     }
 
     @objc private func deleteTheme() {
         guard themes.indices.contains(tableView.selectedRow) else { return }
         let theme = themes[tableView.selectedRow]
         let alert = NSAlert()
-        alert.messageText = "移除主题"
-        alert.informativeText = "确定要把“\(theme.name)”移到废纸篓吗？"
-        alert.addButton(withTitle: "移除")
-        alert.addButton(withTitle: "取消")
+        alert.messageText = L("移除主题")
+        alert.informativeText = L("确定要把“\(theme.name)”移到废纸篓吗？")
+        alert.addButton(withTitle: L("移除"))
+        alert.addButton(withTitle: L("取消"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         do {
             try FileManager.default.trashItem(at: theme.url, resultingItemURL: nil)
@@ -474,7 +474,7 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
             }
             reload()
         } catch {
-            Dialog.alert(title: "移除失败", message: error.localizedDescription)
+            Dialog.alert(title: L("移除失败"), message: error.localizedDescription)
         }
     }
 
@@ -501,8 +501,8 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
         let enabled = sender.state == .on
         if !LaunchAtLogin.setEnabled(enabled) {
             sender.state = .off
-            Dialog.alert(title: "设置失败",
-                         message: "无法写入登录项。请确认 XSpace 已安装到 /Applications，或手动到「系统设置 → 通用 → 登录项与扩展」中添加。")
+            Dialog.alert(title: L("设置失败"),
+                         message: L("无法写入登录项。请确认 XSpace 已安装到 /Applications，或手动到「系统设置 → 通用 → 登录项与扩展」中添加。"))
         }
     }
 

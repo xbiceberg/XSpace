@@ -157,129 +157,129 @@ final class RuleConfigView: NSView {
     }
 
     private func buildInsert() {
-        addRow([label("插入："), textField("text", rule.text, width: 300)])
-        addRow([label("位置："), radioRow("anchor", AnchorPosition.allCases.map(\.title), rule.anchor.index)])
-        addRow([label("位置序号："), intField("offset", rule.offset, width: 56),
-                hint("选「指定位置」时生效，表示插到第几个字符之后")])
-        addRow([checkbox("ignExt", "忽略扩展名", rule.ignoreExtension)])
+        addRow([label(L("插入：")), textField("text", rule.text, width: 300)])
+        addRow([label(L("位置：")), radioRow("anchor", AnchorPosition.allCases.map(\.title), rule.anchor.index)])
+        addRow([label(L("位置序号：")), intField("offset", rule.offset, width: 56),
+                hint(L("选「指定位置」时生效，表示插到第几个字符之后"))])
+        addRow([checkbox("ignExt", L("忽略扩展名"), rule.ignoreExtension)])
     }
 
     private func buildDelete() {
-        addRow([label("始于："),
-                radioRow("fromMode", ["位置：", "分隔符："], rule.deleteUseDelimiterFrom ? 1 : 0),
+        addRow([label(L("始于：")),
+                radioRow("fromMode", [L("位置："), L("分隔符：")], rule.deleteUseDelimiterFrom ? 1 : 0),
                 intField("fromOffset", rule.deleteFromOffset, width: 56),
                 textField("fromDelim", rule.deleteFromDelimiter, width: 110)])
-        addRow([label("直到："),
-                radioRow("untilMode", ["计数：", "分隔符：", "直到末尾"],
+        addRow([label(L("直到：")),
+                radioRow("untilMode", [L("计数："), L("分隔符："), L("直到末尾")],
                          rule.deleteUntilEnd ? 2 : (rule.deleteUseDelimiterUntil ? 1 : 0)),
                 intField("untilCount", rule.deleteUntilCount, width: 56),
                 textField("untilDelim", rule.deleteUntilDelimiter, width: 110)])
-        addRow([checkbox("delCurrent", "删除当前名称", rule.deleteCurrentName),
-                checkbox("fromRight", "从右到左", rule.deleteFromRight)])
-        addRow([checkbox("ignExt", "忽略扩展名", rule.ignoreExtension),
-                checkbox("keepDelim", "禁止移除分隔符", rule.deleteKeepDelimiter)])
+        addRow([checkbox("delCurrent", L("删除当前名称"), rule.deleteCurrentName),
+                checkbox("fromRight", L("从右到左"), rule.deleteFromRight)])
+        addRow([checkbox("ignExt", L("忽略扩展名"), rule.ignoreExtension),
+                checkbox("keepDelim", L("禁止移除分隔符"), rule.deleteKeepDelimiter)])
     }
 
     private func buildRemove() {
-        addRow([label("移除："), textField("text", rule.text, width: 300)])
-        addRow([label("操作序数："), radioRow("ordinal", RuleOrdinal.allCases.map(\.title), rule.ordinal.index)])
-        addRow([checkbox("caseSensitive", "区分大小写", rule.caseSensitive),
-                checkbox("wholeWord", "仅全字", rule.wholeWord)])
-        addRow([checkbox("ignExt", "忽略扩展名", rule.ignoreExtension),
-                checkbox("wildcard", "使用通配符 ? 和 *", rule.wildcard)])
+        addRow([label(L("移除：")), textField("text", rule.text, width: 300)])
+        addRow([label(L("操作序数：")), radioRow("ordinal", RuleOrdinal.allCases.map(\.title), rule.ordinal.index)])
+        addRow([checkbox("caseSensitive", L("区分大小写"), rule.caseSensitive),
+                checkbox("wholeWord", L("仅全字"), rule.wholeWord)])
+        addRow([checkbox("ignExt", L("忽略扩展名"), rule.ignoreExtension),
+                checkbox("wildcard", L("使用通配符 ? 和 *"), rule.wildcard)])
     }
 
     private func buildReplace() {
-        addRow([label("查找："), textField("text", rule.text, width: 300)])
-        addRow([label("替换："), textField("replacement", rule.replacement, width: 300)])
-        addRow([label("操作序数："), radioRow("ordinal", RuleOrdinal.allCases.map(\.title), rule.ordinal.index)])
-        addRow([checkbox("caseSensitive", "区分大小写", rule.caseSensitive),
-                checkbox("wholeWord", "仅全字", rule.wholeWord)])
-        addRow([checkbox("ignExt", "忽略扩展名", rule.ignoreExtension),
-                checkbox("wildcard", "使用通配符 ?、* 和 $n 反向引用", rule.wildcard)])
+        addRow([label(L("查找：")), textField("text", rule.text, width: 300)])
+        addRow([label(L("替换：")), textField("replacement", rule.replacement, width: 300)])
+        addRow([label(L("操作序数：")), radioRow("ordinal", RuleOrdinal.allCases.map(\.title), rule.ordinal.index)])
+        addRow([checkbox("caseSensitive", L("区分大小写"), rule.caseSensitive),
+                checkbox("wholeWord", L("仅全字"), rule.wholeWord)])
+        addRow([checkbox("ignExt", L("忽略扩展名"), rule.ignoreExtension),
+                checkbox("wildcard", L("使用通配符 ?、* 和 $n 反向引用"), rule.wildcard)])
     }
 
     private func buildExtension() {
-        addRow([label("新扩展名："), textField("text", rule.text, width: 200)])
-        addRow([hint("留空表示移除扩展名；不需要输入点号，例如 jpg")])
+        addRow([label(L("新扩展名：")), textField("text", rule.text, width: 200)])
+        addRow([hint(L("留空表示移除扩展名；不需要输入点号，例如 jpg"))])
     }
 
     private func buildClear() {
-        addRow([checkbox("letters", "英语字母", rule.includeLetters), hint("a–z A–Z")])
-        addRow([checkbox("digits", "数字", rule.includeDigits), hint("0–9")])
-        addRow([checkbox("symbols", "符号", rule.includeSymbols), hint("!#$%&'*+,-./:;=?@\\^_`|~")])
-        addRow([checkbox("brackets", "括号", rule.includeBrackets), hint("() {} [] <>")])
-        addRow([label("用户定义："), textField("custom", rule.customChars, width: 260)])
+        addRow([checkbox("letters", L("英语字母"), rule.includeLetters), hint("a–z A–Z")])
+        addRow([checkbox("digits", L("数字"), rule.includeDigits), hint("0–9")])
+        addRow([checkbox("symbols", L("符号"), rule.includeSymbols), hint("!#$%&'*+,-./:;=?@\\^_`|~")])
+        addRow([checkbox("brackets", L("括号"), rule.includeBrackets), hint("() {} [] <>")])
+        addRow([label(L("用户定义：")), textField("custom", rule.customChars, width: 260)])
         addRow([label("Unicode："), textField("unicode", rule.unicodeRange, width: 260)])
-        addRow([hint("Unicode 范围写法：4E00-9FFF，多段用逗号分隔")])
-        addRow([label("范围："), radioRow("scope", ClearScope.allCases.map(\.title), rule.clearScope.index),
-                checkbox("invert", "移除选定项外的全部字符", rule.clearInvert)])
-        addRow([checkbox("ignExt", "忽略扩展名", rule.ignoreExtension)])
+        addRow([hint(L("Unicode 范围写法：4E00-9FFF，多段用逗号分隔"))])
+        addRow([label(L("范围：")), radioRow("scope", ClearScope.allCases.map(\.title), rule.clearScope.index),
+                checkbox("invert", L("移除选定项外的全部字符"), rule.clearInvert)])
+        addRow([checkbox("ignExt", L("忽略扩展名"), rule.ignoreExtension)])
     }
 
     private func buildCase() {
-        addRow([label("大小写："), radioRow("caseMode", RuleCaseMode.allCases.map(\.title), rule.caseMode.index)])
-        addRow([checkbox("force", "强制应用于以下片段", !rule.forceSegments.isEmpty),
+        addRow([label(L("大小写：")), radioRow("caseMode", RuleCaseMode.allCases.map(\.title), rule.caseMode.index)])
+        addRow([checkbox("force", L("强制应用于以下片段"), !rule.forceSegments.isEmpty),
                 textField("segments", rule.forceSegments, width: 220)])
-        addRow([hint("多个片段用逗号分隔，例如 CD、DVD、DJ，命中的片段会整体大写")])
-        addRow([checkbox("extLower", "扩展名始终小写", rule.extAlwaysLower),
-                checkbox("extUpper", "扩展名始终大写", rule.extAlwaysUpper)])
-        addRow([checkbox("ignExt", "忽略扩展名", rule.ignoreExtension)])
+        addRow([hint(L("多个片段用逗号分隔，例如 CD、DVD、DJ，命中的片段会整体大写"))])
+        addRow([checkbox("extLower", L("扩展名始终小写"), rule.extAlwaysLower),
+                checkbox("extUpper", L("扩展名始终大写"), rule.extAlwaysUpper)])
+        addRow([checkbox("ignExt", L("忽略扩展名"), rule.ignoreExtension)])
     }
 
     private func buildSequence() {
-        addRow([label("起始值："), intField("start", rule.startValue),
-                label("重复数：", width: 60), intField("repeat", rule.repeatCount)])
-        addRow([label("增量："), intField("step", rule.step),
-                label("补零长度：", width: 70), intField("pad", rule.padLength)])
-        addRow([label("序列符号："), popup("numeral", NumeralSystem.allCases.map(\.title), rule.numeral.index)])
-        addRow([label("插入位置："), radioRow("anchor", AnchorPosition.allCases.map(\.title), rule.anchor.index)])
-        addRow([label("位置序号："), intField("offset", rule.offset, width: 56),
-                hint("选「指定位置」时生效")])
-        addRow([checkbox("ignExt", "忽略扩展名", rule.ignoreExtension)])
+        addRow([label(L("起始值：")), intField("start", rule.startValue),
+                label(L("重复数："), width: 60), intField("repeat", rule.repeatCount)])
+        addRow([label(L("增量：")), intField("step", rule.step),
+                label(L("补零长度："), width: 70), intField("pad", rule.padLength)])
+        addRow([label(L("序列符号：")), popup("numeral", NumeralSystem.allCases.map(\.title), rule.numeral.index)])
+        addRow([label(L("插入位置：")), radioRow("anchor", AnchorPosition.allCases.map(\.title), rule.anchor.index)])
+        addRow([label(L("位置序号：")), intField("offset", rule.offset, width: 56),
+                hint(L("选「指定位置」时生效"))])
+        addRow([checkbox("ignExt", L("忽略扩展名"), rule.ignoreExtension)])
     }
 
     private func buildRandomize() {
-        addRow([label("长度："), intField("length", rule.randomLength)])
-        addRow([label("字符集："), textField("set", rule.randomSet, width: 320)])
-        addRow([hint("默认小写字母 + 数字；生成结果作为前缀插入")])
+        addRow([label(L("长度：")), intField("length", rule.randomLength)])
+        addRow([label(L("字符集：")), textField("set", rule.randomSet, width: 320)])
+        addRow([hint(L("默认小写字母 + 数字；生成结果作为前缀插入"))])
     }
 
     private func buildFill() {
-        addRow([label("填充内容："), textField("text", rule.text, width: 220)])
-        addRow([label("总长度："), intField("length", rule.fillLength)])
-        addRow([label("位置："), radioRow("anchor", ["前缀", "后缀"], rule.anchor == .suffix ? 1 : 0)])
-        addRow([checkbox("ignExt", "忽略扩展名", rule.ignoreExtension)])
+        addRow([label(L("填充内容：")), textField("text", rule.text, width: 220)])
+        addRow([label(L("总长度：")), intField("length", rule.fillLength)])
+        addRow([label(L("位置：")), radioRow("anchor", [L("前缀"), L("后缀")], rule.anchor == .suffix ? 1 : 0)])
+        addRow([checkbox("ignExt", L("忽略扩展名"), rule.ignoreExtension)])
     }
 
     private func buildSanitize() {
-        addRow([checkbox("illegal", "移除非法字符（/ \\ : * ? \" < > |）", rule.removeIllegalChars)])
-        addRow([checkbox("underscore", "空格替换为下划线", rule.spacesToUnderscore)])
-        addRow([checkbox("collapse", "合并连续空格", rule.collapseSpaces)])
-        addRow([checkbox("trim", "去除首尾空格", rule.trimEdges)])
-        addRow([checkbox("ignExt", "忽略扩展名", rule.ignoreExtension)])
+        addRow([checkbox("illegal", L("移除非法字符（/ \\ : * ? \" < > |）"), rule.removeIllegalChars)])
+        addRow([checkbox("underscore", L("空格替换为下划线"), rule.spacesToUnderscore)])
+        addRow([checkbox("collapse", L("合并连续空格"), rule.collapseSpaces)])
+        addRow([checkbox("trim", L("去除首尾空格"), rule.trimEdges)])
+        addRow([checkbox("ignExt", L("忽略扩展名"), rule.ignoreExtension)])
     }
 
     private func buildDate() {
-        addRow([label("格式："), textField("text", rule.text.isEmpty ? "yyyy-MM-dd" : rule.text, width: 240)])
-        addRow([hint("使用文件的修改时间，例如 yyyy-MM-dd HH.mm.ss")])
-        addRow([label("位置："), radioRow("anchor", ["前缀", "后缀"], rule.anchor == .suffix ? 1 : 0)])
+        addRow([label(L("格式：")), textField("text", rule.text.isEmpty ? "yyyy-MM-dd" : rule.text, width: 240)])
+        addRow([hint(L("使用文件的修改时间，例如 yyyy-MM-dd HH.mm.ss"))])
+        addRow([label(L("位置：")), radioRow("anchor", [L("前缀"), L("后缀")], rule.anchor == .suffix ? 1 : 0)])
     }
 
     private func buildRegex() {
-        addRow([label("表达式："), textField("text", rule.text, width: 300)])
-        addRow([label("替换为："), textField("replacement", rule.replacement, width: 300)])
-        addRow([checkbox("caseSensitive", "区分大小写", rule.caseSensitive),
-                checkbox("ignExt", "忽略扩展名", rule.ignoreExtension)])
-        addRow([hint("替换文本里可用 $1..$9 引用捕获组")])
+        addRow([label(L("表达式：")), textField("text", rule.text, width: 300)])
+        addRow([label(L("替换为：")), textField("replacement", rule.replacement, width: 300)])
+        addRow([checkbox("caseSensitive", L("区分大小写"), rule.caseSensitive),
+                checkbox("ignExt", L("忽略扩展名"), rule.ignoreExtension)])
+        addRow([hint(L("替换文本里可用 $1..$9 引用捕获组"))])
     }
 
     private func buildUserInput() {
-        addRow([label("输入内容："), textField("text", rule.text, width: 300)])
-        addRow([label("位置："), radioRow("anchor", AnchorPosition.allCases.map(\.title), rule.anchor.index)])
-        addRow([label("位置序号："), intField("offset", rule.offset, width: 56),
-                hint("选「指定位置」时生效")])
-        addRow([checkbox("ignExt", "忽略扩展名", rule.ignoreExtension)])
+        addRow([label(L("输入内容：")), textField("text", rule.text, width: 300)])
+        addRow([label(L("位置：")), radioRow("anchor", AnchorPosition.allCases.map(\.title), rule.anchor.index)])
+        addRow([label(L("位置序号：")), intField("offset", rule.offset, width: 56),
+                hint(L("选「指定位置」时生效"))])
+        addRow([checkbox("ignExt", L("忽略扩展名"), rule.ignoreExtension)])
     }
 
     private func buildMapping() {
@@ -298,8 +298,8 @@ final class RuleConfigView: NSView {
         scroll.documentView = textView
         textViews["mapping"] = textView
 
-        addTopRow([label("映射："), scroll])
-        addRow([hint("每行一条：旧名称=>新名称（匹配整个名称，支持 = 或 Tab 分隔）")])
+        addTopRow([label(L("映射：")), scroll])
+        addRow([hint(L("每行一条：旧名称=>新名称（匹配整个名称，支持 = 或 Tab 分隔）"))])
     }
 
     // MARK: 读取控件
@@ -406,7 +406,7 @@ final class RuleEditorWindowController: NSWindowController, NSTableViewDataSourc
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 580),
                               styleMask: [.titled, .closable],
                               backing: .buffered, defer: false)
-        window.title = isEditing ? "编辑规则" : "添加规则"
+        window.title = isEditing ? L("编辑规则") : L("添加规则")
         window.isReleasedWhenClosed = false
         super.init(window: window)
         buildUI()
@@ -433,7 +433,7 @@ final class RuleEditorWindowController: NSWindowController, NSTableViewDataSourc
         listScroll.documentView = kindTable
         content.addSubview(listScroll)
 
-        let title = NSTextField(labelWithString: "配置：")
+        let title = NSTextField(labelWithString: L("配置："))
         title.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         title.frame = NSRect(x: 218, y: 548, width: 120, height: 18)
         title.autoresizingMask = [.minYMargin]
@@ -443,13 +443,13 @@ final class RuleEditorWindowController: NSWindowController, NSTableViewDataSourc
         configContainer.autoresizingMask = [.width, .height]
         content.addSubview(configContainer)
 
-        let commitButton = NSButton(title: isEditing ? "保存修改" : "添加规则", target: self, action: #selector(commitRule))
+        let commitButton = NSButton(title: isEditing ? L("保存修改") : L("添加规则"), target: self, action: #selector(commitRule))
         commitButton.frame = NSRect(x: 218, y: 20, width: 380, height: 32)
         commitButton.bezelStyle = .rounded
         commitButton.autoresizingMask = [.maxXMargin, .maxYMargin]
         content.addSubview(commitButton)
 
-        let closeButton = NSButton(title: "关闭", target: self, action: #selector(closeEditor))
+        let closeButton = NSButton(title: L("关闭"), target: self, action: #selector(closeEditor))
         closeButton.frame = NSRect(x: 654, y: 20, width: 130, height: 32)
         closeButton.bezelStyle = .rounded
         closeButton.autoresizingMask = [.minXMargin, .maxYMargin]
@@ -647,7 +647,7 @@ final class BulkRenameWindowController: NSWindowController, NSTableViewDataSourc
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 700),
                               styleMask: [.titled, .closable, .resizable, .miniaturizable],
                               backing: .buffered, defer: false)
-        window.title = "批量重命名"
+        window.title = L("批量重命名")
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 820, height: 560)
         super.init(window: window)
@@ -701,20 +701,20 @@ final class BulkRenameWindowController: NSWindowController, NSTableViewDataSourc
         bar.autoresizingMask = [.width, .minYMargin]
         content.addSubview(bar)
 
-        let addFiles = makeBarButton("添加文件…", symbol: "doc.badge.plus", action: #selector(addFiles))
+        let addFiles = makeBarButton(L("添加文件…"), symbol: "doc.badge.plus", action: #selector(addFiles))
         addFiles.frame = NSRect(x: 16, y: 8, width: 108, height: 28)
         bar.addSubview(addFiles)
 
-        let addFolder = makeBarButton("添加文件夹…", symbol: "folder.badge.plus", action: #selector(addFolder))
+        let addFolder = makeBarButton(L("添加文件夹…"), symbol: "folder.badge.plus", action: #selector(addFolder))
         addFolder.frame = NSRect(x: 130, y: 8, width: 124, height: 28)
         bar.addSubview(addFolder)
 
-        let previewButton = makeBarButton("预览", symbol: "eye", action: #selector(previewNow))
+        let previewButton = makeBarButton(L("预览"), symbol: "eye", action: #selector(previewNow))
         previewButton.frame = NSRect(x: width - 260, y: 8, width: 84, height: 28)
         previewButton.autoresizingMask = [.minXMargin]
         bar.addSubview(previewButton)
 
-        let renameButton = makeBarButton("重命名", symbol: "checkmark.circle.fill", action: #selector(performRename))
+        let renameButton = makeBarButton(L("重命名"), symbol: "checkmark.circle.fill", action: #selector(performRename))
         renameButton.frame = NSRect(x: width - 168, y: 8, width: 152, height: 28)
         renameButton.autoresizingMask = [.minXMargin]
         renameButton.keyEquivalent = "\r"
@@ -725,27 +725,27 @@ final class BulkRenameWindowController: NSWindowController, NSTableViewDataSourc
         rulesHeader.autoresizingMask = [.width, .minYMargin]
         content.addSubview(rulesHeader)
 
-        let rulesTitle = NSTextField(labelWithString: "规则（按从上到下的顺序逐条应用）")
+        let rulesTitle = NSTextField(labelWithString: L("规则（按从上到下的顺序逐条应用）"))
         rulesTitle.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         rulesTitle.frame = NSRect(x: 16, y: 6, width: 320, height: 18)
         rulesHeader.addSubview(rulesTitle)
 
-        let addRule = makeSmallButton("添加规则", action: #selector(addRule))
+        let addRule = makeSmallButton(L("添加规则"), action: #selector(addRule))
         addRule.frame = NSRect(x: width - 300, y: 2, width: 86, height: 24)
         addRule.autoresizingMask = [.minXMargin]
         rulesHeader.addSubview(addRule)
 
-        removeButton = makeSmallButton("移除", action: #selector(removeRule))
+        removeButton = makeSmallButton(L("移除"), action: #selector(removeRule))
         removeButton.frame = NSRect(x: width - 206, y: 2, width: 60, height: 24)
         removeButton.autoresizingMask = [.minXMargin]
         rulesHeader.addSubview(removeButton)
 
-        upButton = makeSmallButton("上移", action: #selector(moveRuleUp))
+        upButton = makeSmallButton(L("上移"), action: #selector(moveRuleUp))
         upButton.frame = NSRect(x: width - 142, y: 2, width: 60, height: 24)
         upButton.autoresizingMask = [.minXMargin]
         rulesHeader.addSubview(upButton)
 
-        downButton = makeSmallButton("下移", action: #selector(moveRuleDown))
+        downButton = makeSmallButton(L("下移"), action: #selector(moveRuleDown))
         downButton.frame = NSRect(x: width - 78, y: 2, width: 60, height: 24)
         downButton.autoresizingMask = [.minXMargin]
         rulesHeader.addSubview(downButton)
@@ -760,10 +760,10 @@ final class BulkRenameWindowController: NSWindowController, NSTableViewDataSourc
         rulesTable.usesAlternatingRowBackgroundColors = true
         rulesTable.allowsMultipleSelection = false
         rulesTable.style = .plain
-        rulesTable.addTableColumn(column("enabled", "启用", 46))
+        rulesTable.addTableColumn(column("enabled", L("启用"), 46))
         rulesTable.addTableColumn(column("index", "#", 34))
-        rulesTable.addTableColumn(column("kind", "规则", 90))
-        rulesTable.addTableColumn(column("summary", "说明", 640))
+        rulesTable.addTableColumn(column("kind", L("规则"), 90))
+        rulesTable.addTableColumn(column("summary", L("说明"), 640))
         rulesTable.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         rulesTable.dataSource = self
         rulesTable.delegate = self
@@ -788,10 +788,10 @@ final class BulkRenameWindowController: NSWindowController, NSTableViewDataSourc
         previewTable.usesAlternatingRowBackgroundColors = true
         previewTable.allowsMultipleSelection = true
         previewTable.style = .plain
-        previewTable.addTableColumn(column("state", "状态", 54))
-        previewTable.addTableColumn(column("name", "名称", 330))
-        previewTable.addTableColumn(column("newName", "新名称", 330))
-        previewTable.addTableColumn(column("error", "错误信息", 300))
+        previewTable.addTableColumn(column("state", L("状态"), 54))
+        previewTable.addTableColumn(column("name", L("名称"), 330))
+        previewTable.addTableColumn(column("newName", L("新名称"), 330))
+        previewTable.addTableColumn(column("error", L("错误信息"), 300))
         previewTable.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         previewTable.dataSource = self
         previewTable.delegate = self
@@ -846,9 +846,9 @@ final class BulkRenameWindowController: NSWindowController, NSTableViewDataSourc
         updateButtons()
         let changed = rows.filter { $0.name != $0.newName && $0.error == nil }.count
         let errors = rows.filter { $0.error != nil }.count
-        var text = "共 \(rows.count) 个文件"
-        if changed > 0 { text += " · \(changed) 个将被重命名" }
-        if errors > 0 { text += " · \(errors) 个有问题" }
+        var text = L("共 \(rows.count) 个文件")
+        if changed > 0 { text += L(" · \(changed) 个将被重命名") }
+        if errors > 0 { text += L(" · \(errors) 个有问题") }
         countLabel.stringValue = text
     }
 
@@ -871,22 +871,22 @@ final class BulkRenameWindowController: NSWindowController, NSTableViewDataSourc
 
             var error: String?
             if newName.isEmpty {
-                error = "名称不能为空"
+                error = L("名称不能为空")
             } else if newName.contains("/") || newName.contains(":") {
-                error = "名称含有非法字符"
+                error = L("名称含有非法字符")
             } else if newName.hasPrefix(".") {
-                error = "名称不能以点开头"
+                error = L("名称不能以点开头")
             }
             let key = newName.lowercased()
             if let other = seen[key], other != index {
-                error = "与第 \(other + 1) 项重名"
+                error = L("与第 \(other + 1) 项重名")
             } else {
                 seen[key] = index
             }
             if error == nil, newName != name {
                 let target = url.deletingLastPathComponent().appendingPathComponent(newName)
                 if fileManager.fileExists(atPath: target.path) {
-                    error = "目标名称已存在"
+                    error = L("目标名称已存在")
                 }
             }
             result.append(PreviewRow(url: url, name: name, newName: newName, error: error))
@@ -930,7 +930,7 @@ final class BulkRenameWindowController: NSWindowController, NSTableViewDataSourc
         }
         switch column.identifier.rawValue {
         case "state":
-            return cellLabel(rows[row].error == nil ? "就绪" : "错误",
+            return cellLabel(rows[row].error == nil ? L("就绪") : L("错误"),
                              color: rows[row].error == nil ? .secondaryLabelColor : .systemRed)
         case "name":
             return cellLabel(rows[row].name)
@@ -1036,8 +1036,8 @@ final class BulkRenameWindowController: NSWindowController, NSTableViewDataSourc
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
-        panel.message = "选择要重命名的文件"
-        panel.prompt = "添加"
+        panel.message = L("选择要重命名的文件")
+        panel.prompt = L("添加")
         if let directory = files.first?.deletingLastPathComponent() {
             panel.directoryURL = directory
         }
@@ -1050,8 +1050,8 @@ final class BulkRenameWindowController: NSWindowController, NSTableViewDataSourc
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
-        panel.message = "选择文件夹，添加其中的项目"
-        panel.prompt = "添加"
+        panel.message = L("选择文件夹，添加其中的项目")
+        panel.prompt = L("添加")
         guard panel.runModal() == .OK else { return }
         var urls: [URL] = []
         for folder in panel.urls {
@@ -1102,13 +1102,13 @@ final class BulkRenameWindowController: NSWindowController, NSTableViewDataSourc
     @objc private func performRename() {
         let targets = rows.filter { $0.error == nil && $0.name != $0.newName }
         guard !targets.isEmpty else {
-            Dialog.alert(title: "没有需要重命名的项目",
-                         message: rules.isEmpty ? "请先添加规则。" : "当前规则没有改变任何名称。",
+            Dialog.alert(title: L("没有需要重命名的项目"),
+                         message: rules.isEmpty ? L("请先添加规则。") : L("当前规则没有改变任何名称。"),
                          window: window)
             return
         }
-        let message = "将重命名 \(targets.count) 个项目，可用 ⌘Z 撤销，请确认预览结果无误。"
-        guard Dialog.confirm(title: "批量重命名", message: message, confirmTitle: "重命名", window: window) else { return }
+        let message = L("将重命名 \(targets.count) 个项目，可用 ⌘Z 撤销，请确认预览结果无误。")
+        guard Dialog.confirm(title: L("批量重命名"), message: message, confirmTitle: L("重命名"), window: window) else { return }
 
         var failures: [String] = []
         var renamed: [URL: URL] = [:]
@@ -1124,7 +1124,7 @@ final class BulkRenameWindowController: NSWindowController, NSTableViewDataSourc
             }
         }
         if !pairs.isEmpty {
-            FileUndoStack.shared.record("批量重命名 \(pairs.count) 个项目") {
+            FileUndoStack.shared.record(L("批量重命名 \(pairs.count) 个项目")) {
                 for pair in pairs.reversed() {
                     _ = UndoIO.move(pair.destination, to: pair.source)
                 }
@@ -1134,11 +1134,11 @@ final class BulkRenameWindowController: NSWindowController, NSTableViewDataSourc
         refresh()
 
         if failures.isEmpty {
-            Dialog.alert(title: "完成", message: "已重命名 \(targets.count) 个项目。", window: window)
+            Dialog.alert(title: L("完成"), message: L("已重命名 \(targets.count) 个项目。"), window: window)
         } else {
             let detail = failures.prefix(10).joined(separator: "\n")
-            Dialog.alert(title: "部分项目重命名失败",
-                         message: "成功 \(targets.count - failures.count) 个，失败 \(failures.count) 个。\n\(detail)",
+            Dialog.alert(title: L("部分项目重命名失败"),
+                         message: L("成功 \(targets.count - failures.count) 个，失败 \(failures.count) 个。\n\(detail)"),
                          window: window)
         }
     }

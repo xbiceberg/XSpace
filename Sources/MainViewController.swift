@@ -39,7 +39,7 @@ final class MainViewController: NSViewController, PaneDelegate, SidebarDelegate,
     private let globalToolbar = NSView()
     /// 整窗共享壁纸：一张图铺满工作区底层，窗格透明透出同一张图
     private let wallpaperView = NSImageView()
-    private let globalTitleLabel = NSTextField(labelWithString: "全局设置")
+    private let globalTitleLabel = NSTextField(labelWithString: L("全局设置"))
     private var globalHomeButton = NSButton()
     private var globalSettingsButton = NSButton()
     /// 批量重命名窗口（每个窗口各自一份，关闭后释放）
@@ -302,8 +302,8 @@ final class MainViewController: NSViewController, PaneDelegate, SidebarDelegate,
         globalTitleLabel.textColor = .secondaryLabelColor
         globalToolbar.addSubview(globalTitleLabel)
 
-        globalHomeButton = makeGlobalButton(symbol: "house", toolTip: "回到默认位置", action: #selector(goToDefaults))
-        globalSettingsButton = makeGlobalButton(symbol: "gearshape", toolTip: "设置", action: #selector(showGlobalSettingsMenu(_:)))
+        globalHomeButton = makeGlobalButton(symbol: "house", toolTip: L("回到默认位置"), action: #selector(goToDefaults))
+        globalSettingsButton = makeGlobalButton(symbol: "gearshape", toolTip: L("设置"), action: #selector(showGlobalSettingsMenu(_:)))
         globalToolbar.addSubview(globalHomeButton)
         globalToolbar.addSubview(globalSettingsButton)
 
@@ -365,17 +365,17 @@ final class MainViewController: NSViewController, PaneDelegate, SidebarDelegate,
 
     @objc private func showGlobalSettingsMenu(_ sender: NSButton) {
         let menu = NSMenu()
-        menu.addItem(title: "回到默认位置", action: #selector(goToDefaults), target: self, keyEquivalent: "")
-        menu.addItem(title: "恢复图标默认尺寸", action: #selector(resetDefaultSizes), target: self, keyEquivalent: "")
-        menu.addItem(title: "批量重命名", action: #selector(openBulkRename), target: self, keyEquivalent: "")
+        menu.addItem(title: L("回到默认位置"), action: #selector(goToDefaults), target: self, keyEquivalent: "")
+        menu.addItem(title: L("恢复图标默认尺寸"), action: #selector(resetDefaultSizes), target: self, keyEquivalent: "")
+        menu.addItem(title: L("批量重命名"), action: #selector(openBulkRename), target: self, keyEquivalent: "")
         menu.addItem(.separator())
-        let hideExt = NSMenuItem(title: "隐藏常用后缀名", action: #selector(globalToggleHideExtensions),
+        let hideExt = NSMenuItem(title: L("隐藏常用后缀名"), action: #selector(globalToggleHideExtensions),
                                  keyEquivalent: "")
         hideExt.target = self
         hideExt.state = AppSettings.hideKnownExtensions ? .on : .off
-        hideExt.toolTip = "对已设置图标的文件类型隐藏后缀名，未设置图标的类型仍显示。"
+        hideExt.toolTip = L("对已设置图标的文件类型隐藏后缀名，未设置图标的类型仍显示。")
         menu.addItem(hideExt)
-        menu.addItem(title: AppSettings.sidebarVisible ? "隐藏侧边栏" : "显示侧边栏",
+        menu.addItem(title: AppSettings.sidebarVisible ? L("隐藏侧边栏") : L("显示侧边栏"),
                      action: #selector(globalToggleSidebar), target: self, keyEquivalent: "")
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
     }
@@ -515,11 +515,11 @@ final class MainViewController: NSViewController, PaneDelegate, SidebarDelegate,
     /// 撤销最近一次文件操作（⌘Z）：所有窗格一起刷新，避免其它窗格显示旧状态
     func undo() {
         guard let title = FileUndoStack.shared.undo() else {
-            activePane.showTransientStatus("没有可撤销的操作")
+            activePane.showTransientStatus(L("没有可撤销的操作"))
             return
         }
         panes.forEach { $0.refresh() }
-        activePane.showTransientStatus("已撤销：\(title)")
+        activePane.showTransientStatus(L("已撤销：\(title)"))
     }
     func newFolder() { activePane.newFolder() }
     func openSelected() { activePane.openSelected() }
@@ -552,7 +552,7 @@ final class MainViewController: NSViewController, PaneDelegate, SidebarDelegate,
     }
 
     func goToPath() {
-        let path = Dialog.textInput(title: "前往路径", message: "输入文件夹路径：", defaultValue: activePane.currentURL.path, confirmTitle: "前往", window: view.window) ?? ""
+        let path = Dialog.textInput(title: L("前往路径"), message: L("输入文件夹路径："), defaultValue: activePane.currentURL.path, confirmTitle: L("前往"), window: view.window) ?? ""
         guard !path.isEmpty else { return }
         activePane.navigate(to: URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
     }

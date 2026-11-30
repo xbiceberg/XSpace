@@ -120,7 +120,7 @@ enum FileIconSystemApply {
         case home
         case disk
 
-        var title: String { self == .home ? "当前用户目录" : "整个磁盘" }
+        var title: String { self == .home ? L("当前用户目录") : L("整个磁盘") }
 
         var root: String {
             self == .home ? FileManager.default.homeDirectoryForCurrentUser.path : "/"
@@ -131,14 +131,14 @@ enum FileIconSystemApply {
 
     static func chooseScope() -> Scope? {
         let alert = NSAlert()
-        alert.messageText = "应用到整个系统"
-        alert.informativeText = "会把当前设置的图标写入匹配文件的 Finder 图标信息，访达中也会显示。\n\n"
-            + "当前用户目录：只处理个人文件（推荐）。\n"
-            + "整个磁盘：扫描所有可读位置，可能耗时较久且会跳过系统保护目录。\n\n"
-            + "之后新建的文件不会自动带上图标；如需撤销，可点「清除系统图标」。"
-        alert.addButton(withTitle: "当前用户目录")
-        alert.addButton(withTitle: "整个磁盘")
-        alert.addButton(withTitle: "取消")
+        alert.messageText = L("应用到整个系统")
+        alert.informativeText = L("会把当前设置的图标写入匹配文件的 Finder 图标信息，访达中也会显示。\n\n")
+            + L("当前用户目录：只处理个人文件（推荐）。\n")
+            + L("整个磁盘：扫描所有可读位置，可能耗时较久且会跳过系统保护目录。\n\n")
+            + L("之后新建的文件不会自动带上图标；如需撤销，可点「清除系统图标」。")
+        alert.addButton(withTitle: L("当前用户目录"))
+        alert.addButton(withTitle: L("整个磁盘"))
+        alert.addButton(withTitle: L("取消"))
         switch alert.runModal() {
         case .alertFirstButtonReturn: return .home
         case .alertSecondButtonReturn: return .disk
@@ -149,15 +149,15 @@ enum FileIconSystemApply {
     static func apply(clear: Bool, window: NSWindow?) {
         guard let scope = chooseScope() else { return }
         let confirm = NSAlert()
-        confirm.messageText = clear ? "清除系统图标" : "确认应用到整个系统"
+        confirm.messageText = clear ? L("清除系统图标") : L("确认应用到整个系统")
         confirm.informativeText = clear
-            ? "将清除 \(scope.title) 中匹配文件上由 XSpace 写入的自定义图标。"
-            : "将修改 \(scope.title) 中所有匹配文件的 Finder 图标，数量可能很多。"
-        confirm.addButton(withTitle: clear ? "清除" : "开始")
-        confirm.addButton(withTitle: "取消")
+            ? L("将清除 \(scope.title) 中匹配文件上由 XSpace 写入的自定义图标。")
+            : L("将修改 \(scope.title) 中所有匹配文件的 Finder 图标，数量可能很多。")
+        confirm.addButton(withTitle: clear ? L("清除") : L("开始"))
+        confirm.addButton(withTitle: L("取消"))
         guard confirm.runModal() == .alertFirstButtonReturn else { return }
 
-        let controller = IconApplyProgressController(title: clear ? "正在清除系统图标" : "正在应用系统图标")
+        let controller = IconApplyProgressController(title: clear ? L("正在清除系统图标") : L("正在应用系统图标"))
         progress = controller
         controller.show()
 
@@ -184,9 +184,9 @@ enum FileIconSystemApply {
                         controller.close()
                         progress = nil
                         let alert = NSAlert()
-                        alert.messageText = clear ? "清除完成" : "应用完成"
-                        alert.informativeText = "扫描到 \(targets.count) 个匹配文件，成功处理 \(succeeded) 个。"
-                        alert.addButton(withTitle: "好")
+                        alert.messageText = clear ? L("清除完成") : L("应用完成")
+                        alert.informativeText = L("扫描到 \(targets.count) 个匹配文件，成功处理 \(succeeded) 个。")
+                        alert.addButton(withTitle: L("好"))
                         if let window { alert.beginSheetModal(for: window) { _ in } }
                         else { alert.runModal() }
                     }
@@ -195,9 +195,9 @@ enum FileIconSystemApply {
                     controller.close()
                     progress = nil
                     let alert = NSAlert()
-                    alert.messageText = "没有找到匹配文件"
-                    alert.informativeText = "当前图标设置下，\(scope.title)中没有需要处理的文件。"
-                    alert.addButton(withTitle: "好")
+                    alert.messageText = L("没有找到匹配文件")
+                    alert.informativeText = L("当前图标设置下，\(scope.title)中没有需要处理的文件。")
+                    alert.addButton(withTitle: L("好"))
                     if let window { alert.beginSheetModal(for: window) { _ in } }
                     else { alert.runModal() }
                 } else {
@@ -238,7 +238,7 @@ enum FileIconSystemApply {
 final class IconApplyProgressController: NSObject {
     private let window: NSWindow
     private let indicator = NSProgressIndicator()
-    private let label = NSTextField(labelWithString: "正在准备文件…")
+    private let label = NSTextField(labelWithString: L("正在准备文件…"))
 
     init(title: String) {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 116),
@@ -259,7 +259,7 @@ final class IconApplyProgressController: NSObject {
     func show() { window.center(); window.makeKeyAndOrderFront(nil) }
 
     func update(_ value: Int, total: Int) {
-        label.stringValue = "已处理 \(value) / \(total)"
+        label.stringValue = L("已处理 \(value) / \(total)")
         indicator.isIndeterminate = false
         indicator.minValue = 0
         indicator.maxValue = Double(max(total, 1))
@@ -271,7 +271,7 @@ final class IconApplyProgressController: NSObject {
 
 /// 偏好设置里的「图标」页：视音频 / 压缩 / 自定义三类。
 final class IconSettingsView: NSView {
-    private let segmented = NSSegmentedControl(labels: ["视音频", "压缩", "自定义"],
+    private let segmented = NSSegmentedControl(labels: [L("视音频"), L("压缩"), L("自定义")],
                                                trackingMode: .selectOne,
                                                target: nil,
                                                action: #selector(switchCategory(_:)))
@@ -300,21 +300,21 @@ final class IconSettingsView: NSView {
 
         let card = SettingCardView(frame: NSRect(x: 16, y: 14, width: 528, height: 74))
         addSubview(card)
-        let hint = NSTextField(labelWithString: "自定义图标会立即在 XSpace 中显示；系统范围需要点下面的按钮写入文件图标。")
+        let hint = NSTextField(labelWithString: L("自定义图标会立即在 XSpace 中显示；系统范围需要点下面的按钮写入文件图标。"))
         hint.frame = NSRect(x: 34, y: 62, width: 492, height: 18)
         hint.font = NSFont.systemFont(ofSize: 10)
         hint.textColor = .tertiaryLabelColor
         addSubview(hint)
 
-        let apply = NSButton(title: "应用到整个系统", target: self, action: #selector(applyToSystem))
+        let apply = NSButton(title: L("应用到整个系统"), target: self, action: #selector(applyToSystem))
         apply.frame = NSRect(x: 34, y: 28, width: 148, height: 28)
         apply.bezelStyle = .rounded
         addSubview(apply)
-        let clear = NSButton(title: "清除系统图标", target: self, action: #selector(clearSystemIcons))
+        let clear = NSButton(title: L("清除系统图标"), target: self, action: #selector(clearSystemIcons))
         clear.frame = NSRect(x: 190, y: 28, width: 120, height: 28)
         clear.bezelStyle = .rounded
         addSubview(clear)
-        let reset = NSButton(title: "恢复内置图标", target: self, action: #selector(resetBuiltinIcons))
+        let reset = NSButton(title: L("恢复内置图标"), target: self, action: #selector(resetBuiltinIcons))
         reset.frame = NSRect(x: 318, y: 28, width: 120, height: 28)
         reset.bezelStyle = .rounded
         addSubview(reset)
@@ -361,7 +361,7 @@ final class IconSettingsView: NSView {
         grid.frame = NSRect(x: 0, y: 0, width: 528, height: gridHeight)
 
         if category == 2 {
-            let add = NSButton(title: "+ 添加自定义类型", target: self, action: #selector(addCustomType))
+            let add = NSButton(title: L("+ 添加自定义类型"), target: self, action: #selector(addCustomType))
             add.frame = NSRect(x: 8, y: 6, width: 232, height: 30)
             add.bezelStyle = .rounded
             grid.addSubview(add)
@@ -383,11 +383,11 @@ final class IconSettingsView: NSView {
             cell.changeButton.action = #selector(changeIcon(_:))
             cell.changeButton.tag = index
             if category == 2 && index >= FileIconCatalog.builtinOtherCount {
-                cell.resetButton.title = "删除"
+                cell.resetButton.title = L("删除")
                 cell.resetButton.target = self
                 cell.resetButton.action = #selector(removeCustomType(_:))
             } else {
-                cell.resetButton.title = "还原"
+                cell.resetButton.title = L("还原")
                 cell.resetButton.target = self
                 cell.resetButton.action = #selector(resetIcon(_:))
             }
@@ -409,11 +409,11 @@ final class IconSettingsView: NSView {
         let ext = exts[sender.tag]
         guard let path = chooseIconFile() else { return }
         guard let image = NSImage(contentsOf: URL(fileURLWithPath: path)) else {
-            Dialog.alert(title: "无法读取图标", message: "请选择 PNG、JPG、ICO 或 ICNS 图片。", window: window)
+            Dialog.alert(title: L("无法读取图标"), message: L("请选择 PNG、JPG、ICO 或 ICNS 图片。"), window: window)
             return
         }
         guard let stored = FileIconResolver.storeCustomIcon(image, for: ext) else {
-            Dialog.alert(title: "保存失败", message: "无法保存图标文件，请重试。", window: window)
+            Dialog.alert(title: L("保存失败"), message: L("无法保存图标文件，请重试。"), window: window)
             return
         }
         if category == 2 && sender.tag >= FileIconCatalog.builtinOtherCount {
@@ -429,21 +429,21 @@ final class IconSettingsView: NSView {
     }
 
     @objc private func addCustomType() {
-        let raw = Dialog.textInput(title: "添加自定义类型", message: "输入扩展名（不含点号），例如 PSD：",
-                                   confirmTitle: "添加", window: window) ?? ""
+        let raw = Dialog.textInput(title: L("添加自定义类型"), message: L("输入扩展名（不含点号），例如 PSD："),
+                                   confirmTitle: L("添加"), window: window) ?? ""
         let ext = raw.trimmingCharacters(in: CharacterSet(charactersIn: ". ")).lowercased()
         guard !ext.isEmpty, ext.count <= 16,
               CharacterSet(charactersIn: ext).isSubset(of: .alphanumerics) else {
-            Dialog.alert(title: "扩展名无效", message: "请使用 1~16 位字母或数字。", window: window)
+            Dialog.alert(title: L("扩展名无效"), message: L("请使用 1~16 位字母或数字。"), window: window)
             return
         }
         guard !FileIconCatalog.isKnown(ext) else {
-            Dialog.alert(title: "该类型已存在", message: "「\(ext.uppercased())」已在现有分类中，请直接更换其图标。", window: window)
+            Dialog.alert(title: L("该类型已存在"), message: L("「\(ext.uppercased())」已在现有分类中，请直接更换其图标。"), window: window)
             return
         }
         guard let path = chooseIconFile(), let image = NSImage(contentsOf: URL(fileURLWithPath: path)) else { return }
         guard let stored = FileIconResolver.storeCustomIcon(image, for: ext) else {
-            Dialog.alert(title: "保存失败", message: "无法保存图标文件，请重试。", window: window)
+            Dialog.alert(title: L("保存失败"), message: L("无法保存图标文件，请重试。"), window: window)
             return
         }
         AppSettings.addCustomIconExtension(ext)
@@ -458,9 +458,9 @@ final class IconSettingsView: NSView {
     }
 
     @objc private func resetBuiltinIcons() {
-        guard Dialog.confirm(title: "恢复内置图标",
-                             message: "将清除所有自定义图标设置，恢复为图标库默认样式。自定义类型也会一并删除。",
-                             confirmTitle: "恢复", window: window) else { return }
+        guard Dialog.confirm(title: L("恢复内置图标"),
+                             message: L("将清除所有自定义图标设置，恢复为图标库默认样式。自定义类型也会一并删除。"),
+                             confirmTitle: L("恢复"), window: window) else { return }
         AppSettings.resetFileIcons()
     }
 
@@ -474,7 +474,7 @@ final class IconSettingsView: NSView {
 
     private func chooseIconFile() -> String? {
         let panel = NSOpenPanel()
-        panel.title = "选择图标文件"
+        panel.title = L("选择图标文件")
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
@@ -494,8 +494,8 @@ private final class FlippedView: NSView {
 private final class IconCell: NSView {
     let imageView = NSImageView(frame: NSRect(x: 8, y: 30, width: 42, height: 42))
     let nameLabel = NSTextField(labelWithString: "")
-    let changeButton = NSButton(title: "更换", target: nil, action: nil)
-    let resetButton = NSButton(title: "还原", target: nil, action: nil)
+    let changeButton = NSButton(title: L("更换"), target: nil, action: nil)
+    let resetButton = NSButton(title: L("还原"), target: nil, action: nil)
     var ext: String = ""
 
     override init(frame frameRect: NSRect) {

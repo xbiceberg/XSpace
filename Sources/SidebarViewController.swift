@@ -59,7 +59,7 @@ private final class SidebarCellView: NSTableCellView {
         ejectButton.image = Symbol.image("eject", fallback: "NSActionTemplate")
         ejectButton.imagePosition = .imageOnly
         ejectButton.contentTintColor = .secondaryLabelColor
-        ejectButton.toolTip = "推出"
+        ejectButton.toolTip = L("推出")
         ejectButton.target = self
         ejectButton.action = #selector(ejectTapped)
         ejectButton.isHidden = true
@@ -108,7 +108,7 @@ private final class SidebarCellView: NSTableCellView {
             showsCapacity = true
             usedFraction = max(0, min(1, capacityUsed))
             capacityLabel.stringValue = free.uppercased()
-            capacityLabel.toolTip = "剩余可用 \(free)"
+            capacityLabel.toolTip = L("剩余可用 \(free)")
         } else {
             showsCapacity = false
         }
@@ -315,26 +315,26 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser
         var list: [Entry] = []
-        list.append(.header("快速访问"))
+        list.append(.header(L("快速访问")))
         // 顺序、内容都来自偏好设置；目录已被删除的条目自动跳过
         for item in AppSettings.quickAccessItems {
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: item.path, isDirectory: &isDirectory),
                   isDirectory.boolValue else { continue }
-            list.append(.item(item.title.isEmpty ? item.url.lastPathComponent : item.title,
+            list.append(.item(L(item.title.isEmpty ? item.url.lastPathComponent : item.title),
                               item.url, Symbol.image(item.icon, fallback: "folder"), quickAccess: true))
         }
 
-        list.append(.header("位置"))
+        list.append(.header(L("位置")))
         for volume in fm.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) ?? [] {
-            let name = volume.lastPathComponent.isEmpty ? "磁盘" : volume.lastPathComponent
+            let name = volume.lastPathComponent.isEmpty ? L("磁盘") : volume.lastPathComponent
             let ejectable = isEjectable(volume)
             let capacity = volumeCapacity(volume)
             list.append(.item(name, volume, Symbol.image(ejectable ? "externaldrive" : "internaldrive"),
                               ejectable: ejectable,
                               capacityFreeText: capacity.freeText, capacityUsed: capacity.used))
         }
-        list.append(.item("废纸篓", home.appendingPathComponent(".Trash"), Symbol.image("trash")))
+        list.append(.item(L("废纸篓"), home.appendingPathComponent(".Trash"), Symbol.image("trash")))
         entries = list
         tableView.reloadData()
     }
@@ -458,11 +458,11 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         }
 
         if entry.canEject, let url = entry.url {
-            add("推出", #selector(ejectMenuItem(_:)), object: url)
+            add(L("推出"), #selector(ejectMenuItem(_:)), object: url)
             menu.addItem(.separator())
         }
         if entry.isQuickAccess, let url = entry.url {
-            add("从快速访问移除", #selector(removeCustomPathItem(_:)), object: url)
+            add(L("从快速访问移除"), #selector(removeCustomPathItem(_:)), object: url)
         }
         return menu.items.isEmpty ? nil : menu
     }
@@ -485,7 +485,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         do {
             try NSWorkspace.shared.unmountAndEjectDevice(at: url)
         } catch {
-            Dialog.alert(title: "推出失败", message: "无法推出“\(url.lastPathComponent)”：\(error.localizedDescription)", window: view.window)
+            Dialog.alert(title: L("推出失败"), message: L("无法推出“\(url.lastPathComponent)”：\(error.localizedDescription)"), window: view.window)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.rebuild() }
     }

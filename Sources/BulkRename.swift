@@ -8,9 +8,9 @@ enum RuleOrdinal: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .all: return "全部"
-        case .first: return "首个"
-        case .last: return "末个"
+        case .all: return L("全部")
+        case .first: return L("首个")
+        case .last: return L("末个")
         }
     }
 
@@ -27,10 +27,10 @@ enum AnchorPosition: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .prefix: return "前缀"
-        case .suffix: return "后缀"
-        case .position: return "指定位置"
-        case .replaceName: return "替换当前名称"
+        case .prefix: return L("前缀")
+        case .suffix: return L("后缀")
+        case .position: return L("指定位置")
+        case .replaceName: return L("替换当前名称")
         }
     }
 
@@ -47,13 +47,13 @@ enum RuleCaseMode: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .wordCap: return "每个单词大写"
-        case .lower: return "全部小写"
-        case .upper: return "全部大写"
-        case .invert: return "反转大小写"
-        case .firstLetter: return "首字母大写"
-        case .sentence: return "句首大写"
-        case .keep: return "保留大小写"
+        case .wordCap: return L("每个单词大写")
+        case .lower: return L("全部小写")
+        case .upper: return L("全部大写")
+        case .invert: return L("反转大小写")
+        case .firstLetter: return L("首字母大写")
+        case .sentence: return L("句首大写")
+        case .keep: return L("保留大小写")
         }
     }
 
@@ -70,12 +70,12 @@ enum NumeralSystem: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .decimal: return "十进制数字 (0..9)"
-        case .octal: return "八进制数字 (0..7)"
-        case .hexadecimal: return "十六进制数字 (0..F)"
-        case .alphaLower: return "小写字母 (a..z)"
-        case .alphaUpper: return "大写字母 (A..Z)"
-        case .romanUpper: return "罗马数字 (I, II, III)"
+        case .decimal: return L("十进制数字 (0..9)")
+        case .octal: return L("八进制数字 (0..7)")
+        case .hexadecimal: return L("十六进制数字 (0..F)")
+        case .alphaLower: return L("小写字母 (a..z)")
+        case .alphaUpper: return L("大写字母 (A..Z)")
+        case .romanUpper: return L("罗马数字 (I, II, III)")
         }
     }
 
@@ -92,9 +92,9 @@ enum ClearScope: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .anywhere: return "任意位置"
-        case .prefix: return "开头"
-        case .suffix: return "尾随"
+        case .anywhere: return L("任意位置")
+        case .prefix: return L("开头")
+        case .suffix: return L("尾随")
         }
     }
 
@@ -118,14 +118,14 @@ enum RenameRuleKind: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .insert: return "插入"
-        case .delete: return "删除"
-        case .remove: return "移除"
-        case .replace: return "替换"
-        case .changeCase: return "大小写"
-        case .sequence: return "序列化"
-        case .randomize: return "随机化"
-        case .dateFormat: return "日期格式转换"
+        case .insert: return L("插入")
+        case .delete: return L("删除")
+        case .remove: return L("移除")
+        case .replace: return L("替换")
+        case .changeCase: return L("大小写")
+        case .sequence: return L("序列化")
+        case .randomize: return L("随机化")
+        case .dateFormat: return L("日期格式转换")
         }
     }
 }
@@ -208,39 +208,39 @@ struct RenameRule {
         let quote = { (value: String) -> String in
             value.isEmpty ? "\"\"" : "\"\(value)\""
         }
-        let ext = ignoreExtension ? "（忽略扩展名）" : ""
+        let ext = ignoreExtension ? L("（忽略扩展名）") : ""
         switch kind {
         case .insert:
             switch anchor {
-            case .prefix: return "插入 \(quote(text)) 作为前缀\(ext)"
-            case .suffix: return "插入 \(quote(text)) 作为后缀\(ext)"
-            case .position: return "在位置 \(offset) 插入 \(quote(text))\(ext)"
-            case .replaceName: return "用 \(quote(text)) 替换当前名称\(ext)"
+            case .prefix: return L("插入 \(quote(text)) 作为前缀\(ext)")
+            case .suffix: return L("插入 \(quote(text)) 作为后缀\(ext)")
+            case .position: return L("在位置 \(offset) 插入 \(quote(text))\(ext)")
+            case .replaceName: return L("用 \(quote(text)) 替换当前名称\(ext)")
             }
         case .delete:
-            if deleteCurrentName { return "删除当前名称\(ext)" }
-            let from = deleteUseDelimiterFrom ? "分隔符 \(quote(deleteFromDelimiter)) 之后" : "位置 \(deleteFromOffset)"
+            if deleteCurrentName { return L("删除当前名称\(ext)") }
+            let from = deleteUseDelimiterFrom ? L("分隔符 \(quote(deleteFromDelimiter)) 之后") : L("位置 \(deleteFromOffset)")
             let until: String
             if deleteUntilEnd {
-                until = "直到末尾"
+                until = L("直到末尾")
             } else if deleteUseDelimiterUntil {
-                until = "直到分隔符 \(quote(deleteUntilDelimiter))"
+                until = L("直到分隔符 \(quote(deleteUntilDelimiter))")
             } else {
-                until = "共 \(deleteUntilCount) 个字符"
+                until = L("共 \(deleteUntilCount) 个字符")
             }
-            return "从\(from)删除\(until)\(ext)"
+            return L("从\(from)删除\(until)\(ext)")
         case .remove:
-            return "移除 \(quote(text))（\(ordinal.title)）\(ext)"
+            return L("移除 \(quote(text))（\(ordinal.title)）\(ext)")
         case .replace:
-            return "将 \(quote(text)) 替换为 \(quote(replacement))（\(ordinal.title)）\(ext)"
+            return L("将 \(quote(text)) 替换为 \(quote(replacement))（\(ordinal.title)）\(ext)")
         case .changeCase:
-            return "大小写：\(caseMode.title)\(ext)"
+            return L("大小写：\(caseMode.title)\(ext)")
         case .sequence:
-            return "序列化起始 \(startValue) 增量 \(step) 重复 \(repeatCount) 位置 \(anchor.title)\(ext)"
+            return L("序列化起始 \(startValue) 增量 \(step) 重复 \(repeatCount) 位置 \(anchor.title)\(ext)")
         case .randomize:
-            return "随机化 \(randomLength) 个字符"
+            return L("随机化 \(randomLength) 个字符")
         case .dateFormat:
-            return "日期 \(text) 作为\(anchor.title)"
+            return L("日期 \(text) 作为\(anchor.title)")
         }
     }
 }

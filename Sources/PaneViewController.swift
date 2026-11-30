@@ -735,7 +735,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     @objc private func screenshotSaved(_ notification: Notification) {
         guard let url = notification.object as? URL else { return }
-        statusLabel.stringValue = "截图已保存：\(url.lastPathComponent)"
+        statusLabel.stringValue = L("截图已保存：\(url.lastPathComponent)")
     }
 
     deinit {
@@ -768,8 +768,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         navGroupView.layer?.cornerRadius = 7
         toolbarView.addSubview(navGroupView)
 
-        backButton = makeToolbarButton(symbol: "chevron.left", toolTip: "返回历史", action: #selector(goBack))
-        forwardButton = makeToolbarButton(symbol: "chevron.right", toolTip: "前进历史", action: #selector(goForward))
+        backButton = makeToolbarButton(symbol: "chevron.left", toolTip: L("返回历史"), action: #selector(goBack))
+        forwardButton = makeToolbarButton(symbol: "chevron.right", toolTip: L("前进历史"), action: #selector(goForward))
         navGroupView.addSubview(backButton)
         navGroupView.addSubview(forwardButton)
 
@@ -780,7 +780,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         titleLabel.lineBreakMode = .byTruncatingMiddle
         toolbarView.addSubview(titleLabel)
 
-        searchField.placeholderString = "搜索当前文件夹"
+        searchField.placeholderString = L("搜索当前文件夹")
         searchField.font = NSFont.systemFont(ofSize: 12)
         searchField.target = self
         searchField.action = #selector(searchChanged(_:))
@@ -792,17 +792,17 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         actionGroupView.layer?.cornerRadius = 7
         toolbarView.addSubview(actionGroupView)
 
-        iconModeButton = makeToolbarButton(symbol: "square.grid.2x2", toolTip: "图标视图", action: #selector(switchToIconMode))
-        listModeButton = makeToolbarButton(symbol: "list.bullet", toolTip: "列表视图", action: #selector(switchToListMode))
-        upButton = makeToolbarButton(symbol: "arrow.up", toolTip: "上层目录", action: #selector(goUp))
-        sortButton = makeToolbarButton(symbol: "arrow.up.arrow.down", toolTip: "排序方式", action: #selector(showSortMenu(_:)))
-        newFolderButton = makeToolbarButton(symbol: "folder.badge.plus", toolTip: "新建文件夹", action: #selector(newFolder))
-        trashButton = makeToolbarButton(symbol: "trash", toolTip: "移到废纸篓", action: #selector(trashSelected))
-        terminalButton = makeToolbarButton(symbol: "terminal", toolTip: "在终端打开", action: #selector(openInTerminal))
-        searchButton = makeToolbarButton(symbol: "magnifyingglass", toolTip: "搜索", action: #selector(toggleSearch))
-        hiddenButton = makeToolbarButton(symbol: "eye.slash", toolTip: "显示/隐藏隐藏文件", action: #selector(toggleHiddenFiles))
-        moreButton = makeToolbarButton(symbol: "ellipsis.circle", toolTip: "更多操作", action: #selector(showMoreMenu(_:)))
-        defaultPathButton = makeToolbarButton(symbol: "pin", toolTip: "设为默认路径", action: #selector(setAsDefaultPath))
+        iconModeButton = makeToolbarButton(symbol: "square.grid.2x2", toolTip: L("图标视图"), action: #selector(switchToIconMode))
+        listModeButton = makeToolbarButton(symbol: "list.bullet", toolTip: L("列表视图"), action: #selector(switchToListMode))
+        upButton = makeToolbarButton(symbol: "arrow.up", toolTip: L("上层目录"), action: #selector(goUp))
+        sortButton = makeToolbarButton(symbol: "arrow.up.arrow.down", toolTip: L("排序方式"), action: #selector(showSortMenu(_:)))
+        newFolderButton = makeToolbarButton(symbol: "folder.badge.plus", toolTip: L("新建文件夹"), action: #selector(newFolder))
+        trashButton = makeToolbarButton(symbol: "trash", toolTip: L("移到废纸篓"), action: #selector(trashSelected))
+        terminalButton = makeToolbarButton(symbol: "terminal", toolTip: L("在终端打开"), action: #selector(openInTerminal))
+        searchButton = makeToolbarButton(symbol: "magnifyingglass", toolTip: L("搜索"), action: #selector(toggleSearch))
+        hiddenButton = makeToolbarButton(symbol: "eye.slash", toolTip: L("显示/隐藏隐藏文件"), action: #selector(toggleHiddenFiles))
+        moreButton = makeToolbarButton(symbol: "ellipsis.circle", toolTip: L("更多操作"), action: #selector(showMoreMenu(_:)))
+        defaultPathButton = makeToolbarButton(symbol: "pin", toolTip: L("设为默认路径"), action: #selector(setAsDefaultPath))
 
         // 显示顺序：功能按钮 → 隐藏 → 搜索 → 更多操作（最右）。
         // 窄窗格时优先隐藏中间的功能按钮，末尾三个（隐藏/搜索/更多）始终保留。
@@ -817,7 +817,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         pathCopyButton.title = ""
         pathCopyButton.target = self
         pathCopyButton.action = #selector(copyPathFromTitle)
-        pathCopyButton.tooltipText = "点击复制当前目录绝对路径"
+        pathCopyButton.tooltipText = L("点击复制当前目录绝对路径")
         toolbarView.addSubview(pathCopyButton)
 
         // 第二行：当前窗格路径面包屑
@@ -832,7 +832,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         pathControl.target = self
         pathControl.action = #selector(pathControlClicked(_:))
         pathBarView.addSubview(pathControl)
-        pathBarView.toolTip = "点击路径栏空白处：切换成 bash 格式路径，可框选或 ⌘C 复制"
+        pathBarView.toolTip = L("点击路径栏空白处：切换成 bash 格式路径，可框选或 ⌘C 复制")
         pathBarView.onEmptyAreaClick = { [weak self] in self?.showBashPath() }
 
         // 面包屑不显示时，这一行变成等宽 monospace 的 bash 路径，可直接框选 / ⌘C
@@ -854,7 +854,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         pathEditField.isHidden = true
         pathBarView.addSubview(pathEditField)
 
-        pathMenuButton = makeToolbarButton(symbol: "ellipsis", toolTip: "路径操作", action: #selector(showPathMenu(_:)))
+        pathMenuButton = makeToolbarButton(symbol: "ellipsis", toolTip: L("路径操作"), action: #selector(showPathMenu(_:)))
         pathBarView.addSubview(pathMenuButton)
 
         backgroundImageView.frame = view.bounds
@@ -973,7 +973,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         tableView.headerView = sortHeader
 
         let definitions: [(String, String, CGFloat)] = [
-            ("name", "名称", 460), ("modified", "修改日期", 127), ("kind", "类型", 100), ("size", "大小", 85)
+            ("name", L("名称"), 460), ("modified", L("修改日期"), 127), ("kind", L("类型"), 100), ("size", L("大小"), 85)
         ]
         for (key, title, width) in definitions {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(key))
@@ -1405,13 +1405,13 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     private func statusText() -> String {
         if let text = transientStatus, let until = transientStatusUntil, Date() < until { return text }
         let selected = selectedURLs().count
-        var base = "\(displayedItems.count) 个项目"
+        var base = L("\(displayedItems.count) 个项目")
         // 汇总「文件夹以外」的文件总大小：.app 视为单个文件，普通文件夹不计入。
         let fileBytes = displayedItems.reduce(Int64(0)) { $0 + ($1.isDirectory ? 0 : $1.size) }
         if fileBytes > 0 {
-            base += " · 文件 \(FileSizeFormatter.string(fileBytes))"
+            base += L(" · 文件 \(FileSizeFormatter.string(fileBytes))")
         }
-        return selected > 0 ? "\(base) · 已选择 \(selected) 项" : base
+        return selected > 0 ? L("\(base) · 已选择 \(selected) 项") : base
     }
 
     @objc func refresh() {
@@ -1518,10 +1518,10 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     @objc private func showSortMenu(_ sender: NSButton) {
         let menu = NSMenu()
         let options: [(String, PaneSortKey, Selector)] = [
-            ("按名称", .name, #selector(sortByName)),
-            ("按修改日期", .modified, #selector(sortByModified)),
-            ("按大小", .size, #selector(sortBySize)),
-            ("按类型", .kind, #selector(sortByKind))
+            (L("按名称"), .name, #selector(sortByName)),
+            (L("按修改日期"), .modified, #selector(sortByModified)),
+            (L("按大小"), .size, #selector(sortBySize)),
+            (L("按类型"), .kind, #selector(sortByKind))
         ]
         for (title, key, action) in options {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
@@ -1530,11 +1530,11 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             menu.addItem(item)
         }
         menu.addItem(.separator())
-        let ascendingItem = NSMenuItem(title: "递增", action: #selector(sortAscendingOrder), keyEquivalent: "")
+        let ascendingItem = NSMenuItem(title: L("递增"), action: #selector(sortAscendingOrder), keyEquivalent: "")
         ascendingItem.target = self
         ascendingItem.state = sortAscending ? .on : .off
         menu.addItem(ascendingItem)
-        let descendingItem = NSMenuItem(title: "递减", action: #selector(sortDescendingOrder), keyEquivalent: "")
+        let descendingItem = NSMenuItem(title: L("递减"), action: #selector(sortDescendingOrder), keyEquivalent: "")
         descendingItem.target = self
         descendingItem.state = sortAscending ? .off : .on
         menu.addItem(descendingItem)
@@ -1544,26 +1544,26 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     @objc private func showMoreMenu(_ sender: NSButton) {
         let menu = NSMenu()
         let hasSelection = !selectedURLs().isEmpty
-        menu.addItem(title: "在新窗格中打开", action: #selector(openInOtherPane), target: self, keyEquivalent: "").isEnabled = hasSelection
-        menu.addItem(title: "在终端打开", action: #selector(openInTerminal), target: self, keyEquivalent: "")
-        menu.addItem(title: "在访达中显示", action: #selector(revealInFinder), target: self, keyEquivalent: "")
-        menu.addItem(title: "拷贝路径", action: #selector(copyCurrentPath), target: self, keyEquivalent: "")
+        menu.addItem(title: L("在新窗格中打开"), action: #selector(openInOtherPane), target: self, keyEquivalent: "").isEnabled = hasSelection
+        menu.addItem(title: L("在终端打开"), action: #selector(openInTerminal), target: self, keyEquivalent: "")
+        menu.addItem(title: L("在访达中显示"), action: #selector(revealInFinder), target: self, keyEquivalent: "")
+        menu.addItem(title: L("拷贝路径"), action: #selector(copyCurrentPath), target: self, keyEquivalent: "")
         menu.addItem(.separator())
-        menu.addItem(title: "全选", action: #selector(selectAllItems), target: self, keyEquivalent: "a")
-        menu.addItem(title: "反选", action: #selector(invertSelection), target: self, keyEquivalent: "")
+        menu.addItem(title: L("全选"), action: #selector(selectAllItems), target: self, keyEquivalent: "a")
+        menu.addItem(title: L("反选"), action: #selector(invertSelection), target: self, keyEquivalent: "")
         menu.addItem(.separator())
-        menu.addItem(title: AppSettings.showHiddenFiles ? "隐藏隐藏文件" : "显示隐藏文件",
+        menu.addItem(title: AppSettings.showHiddenFiles ? L("隐藏隐藏文件") : L("显示隐藏文件"),
                      action: #selector(toggleHiddenFiles), target: self, keyEquivalent: "")
-        menu.addItem(title: "设置默认路径", action: #selector(setAsDefaultPath), target: self, keyEquivalent: "")
-        menu.addItem(title: "刷新", action: #selector(refresh), target: self, keyEquivalent: "r")
+        menu.addItem(title: L("设置默认路径"), action: #selector(setAsDefaultPath), target: self, keyEquivalent: "")
+        menu.addItem(title: L("刷新"), action: #selector(refresh), target: self, keyEquivalent: "r")
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
     }
 
     @objc private func showPathMenu(_ sender: NSButton) {
         let menu = NSMenu()
-        menu.addItem(title: "拷贝当前路径", action: #selector(copyCurrentPath), target: self, keyEquivalent: "")
-        menu.addItem(title: "在终端打开", action: #selector(openInTerminal), target: self, keyEquivalent: "")
-        menu.addItem(title: "在访达中显示", action: #selector(revealInFinder), target: self, keyEquivalent: "")
+        menu.addItem(title: L("拷贝当前路径"), action: #selector(copyCurrentPath), target: self, keyEquivalent: "")
+        menu.addItem(title: L("在终端打开"), action: #selector(openInTerminal), target: self, keyEquivalent: "")
+        menu.addItem(title: L("在访达中显示"), action: #selector(revealInFinder), target: self, keyEquivalent: "")
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
     }
 
@@ -1575,7 +1575,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     /// 点击工具栏标题：复制当前窗格的绝对路径，并给出短暂反馈
     @objc private func copyPathFromTitle() {
         copyCurrentPath()
-        TooltipOverlay.shared.show("已复制当前目录绝对路径", for: pathCopyButton)
+        TooltipOverlay.shared.show(L("已复制当前目录绝对路径"), for: pathCopyButton)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
             TooltipOverlay.shared.hide()
         }
@@ -1596,7 +1596,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         window.makeFirstResponder(pathEditField)
         // 默认全选，方便直接 ⌘C；想复制局部就自己拖选
         pathEditField.currentEditor()?.selectedRange = NSRange(location: 0, length: (pathEditField.stringValue as NSString).length)
-        statusLabel.stringValue = "bash 路径 · 可框选或 ⌘C 复制，回车/Esc 返回"
+        statusLabel.stringValue = L("bash 路径 · 可框选或 ⌘C 复制，回车/Esc 返回")
     }
 
     /// 恢复面包屑显示
@@ -1616,7 +1616,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
            isDirectory.boolValue {
             navigate(to: URL(fileURLWithPath: typed))
         } else {
-            statusLabel.stringValue = "路径已恢复显示"
+            statusLabel.stringValue = L("路径已恢复显示")
         }
     }
 
@@ -1627,7 +1627,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     @objc func setAsDefaultPath() {
         AppSettings.setDefaultPath(currentURL, for: index)
-        statusLabel.stringValue = "已将当前目录设为默认路径"
+        statusLabel.stringValue = L("已将当前目录设为默认路径")
         delegate?.paneDidChangeState(self)
     }
 
@@ -1771,7 +1771,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         NSWorkspace.shared.open(url, configuration: configuration) { [weak self] _, error in
             guard let error else { return }
             DispatchQueue.main.async {
-                Dialog.alert(title: "无法打开", message: "\(url.lastPathComponent)：\(error.localizedDescription)", window: self?.view.window)
+                Dialog.alert(title: L("无法打开"), message: "\(url.lastPathComponent)：\(error.localizedDescription)", window: self?.view.window)
             }
         }
     }
@@ -1790,7 +1790,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     @objc func newFolder() {
-        let name = Dialog.textInput(title: "新建文件夹", message: "请输入文件夹名称：", defaultValue: "新建文件夹", confirmTitle: "创建", window: view.window) ?? ""
+        let name = Dialog.textInput(title: L("新建文件夹"), message: L("请输入文件夹名称："), defaultValue: L("新建文件夹"), confirmTitle: L("创建"), window: view.window) ?? ""
         guard !name.isEmpty else { return }
         if let url = FileOperations.createFolder(in: currentURL, named: name) {
             refresh()
@@ -1874,7 +1874,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             let length = isApp ? (fullName as NSString).length : (baseName as NSString).length
             editor.selectedRange = NSRange(location: 0, length: length)
         }
-        statusLabel.stringValue = "重命名：回车确认 · Esc 取消"
+        statusLabel.stringValue = L("重命名：回车确认 · Esc 取消")
     }
 
     /// 找到“文件名”在哪个视图里、放在什么位置
@@ -1995,12 +1995,12 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         guard name != url.lastPathComponent else { statusLabel.stringValue = statusText(); return }
         let destination = url.deletingLastPathComponent().appendingPathComponent(name)
         guard !FileManager.default.fileExists(atPath: destination.path) else {
-            Dialog.alert(title: "重命名失败", message: "已存在同名项目。", window: view.window)
+            Dialog.alert(title: L("重命名失败"), message: L("已存在同名项目。"), window: view.window)
             return
         }
         do {
             try FileManager.default.moveItem(at: url, to: destination)
-            FileUndoStack.shared.record("重命名 \(url.lastPathComponent)") {
+            FileUndoStack.shared.record(L("重命名 \(url.lastPathComponent)")) {
                 _ = UndoIO.move(destination, to: url)
             }
             // 就地替换数据，避免异步刷新之前选中态丢失
@@ -2010,7 +2010,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             applyFilterAndSort()
             select(url: destination)
         } catch {
-            Dialog.alert(title: "重命名失败", message: error.localizedDescription, window: view.window)
+            Dialog.alert(title: L("重命名失败"), message: error.localizedDescription, window: view.window)
         }
     }
 
@@ -2063,7 +2063,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         pasteboard.clearContents()
         pasteboard.writeObjects(urls.map { $0 as NSURL })
         pasteboard.setString(move ? "move" : "copy", forType: FileClipboard.markerType)
-        statusLabel.stringValue = "已\(move ? "剪切" : "复制") \(urls.count) 个项目"
+        statusLabel.stringValue = L("已\(move ? "剪切" : "复制") \(urls.count) 个项目")
     }
 
     @objc func pasteHere() {
@@ -2078,7 +2078,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             urls = (pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL]) ?? []
         }
         guard !urls.isEmpty else {
-            Dialog.alert(title: "无法粘贴", message: "剪贴板中没有文件。", window: view.window)
+            Dialog.alert(title: L("无法粘贴"), message: L("剪贴板中没有文件。"), window: view.window)
             return
         }
         let result = FileOperations.copyItems(urls, into: currentURL, move: move)
@@ -2099,9 +2099,9 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         guard !urls.isEmpty else { return }
         if confirm, AppSettings.confirmBeforeTrash {
             let message = urls.count == 1
-                ? "确定要将“\(urls[0].lastPathComponent)”移到废纸篓吗？"
-                : "确定要将选中的 \(urls.count) 个项目移到废纸篓吗？"
-            guard Dialog.confirm(title: "移到废纸篓", message: message, confirmTitle: "移到废纸篓", window: view.window) else { return }
+                ? L("确定要将“\(urls[0].lastPathComponent)”移到废纸篓吗？")
+                : L("确定要将选中的 \(urls.count) 个项目移到废纸篓吗？")
+            guard Dialog.confirm(title: L("移到废纸篓"), message: message, confirmTitle: L("移到废纸篓"), window: view.window) else { return }
         }
         FileOperations.trashItems(urls)
         refresh()
@@ -2112,9 +2112,9 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         guard !urls.isEmpty else { return }
         if AppSettings.confirmBeforeDelete {
             let message = urls.count == 1
-                ? "确定要永久删除“\(urls[0].lastPathComponent)”吗？此操作不可恢复。"
-                : "确定要永久删除选中的 \(urls.count) 个项目吗？此操作不可恢复。"
-            guard Dialog.confirm(title: "直接删除", message: message, confirmTitle: "删除", window: view.window) else { return }
+                ? L("确定要永久删除“\(urls[0].lastPathComponent)”吗？此操作不可恢复。")
+                : L("确定要永久删除选中的 \(urls.count) 个项目吗？此操作不可恢复。")
+            guard Dialog.confirm(title: L("直接删除"), message: message, confirmTitle: L("删除"), window: view.window) else { return }
         }
         var failures: [String] = []
         var removed = 0
@@ -2127,7 +2127,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             }
         }
         if !failures.isEmpty {
-            Dialog.alert(title: "删除失败", message: failures.joined(separator: "\n"), window: view.window)
+            Dialog.alert(title: L("删除失败"), message: failures.joined(separator: "\n"), window: view.window)
         }
         // 永久删除无法撤销，清掉历史避免撤销到已经不存在的中间状态
         if removed > 0 { FileUndoStack.shared.clear() }
@@ -2146,7 +2146,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
                                 completionHandler: nil)
         let appName = (Bundle(url: appURL)?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
             ?? FileManager.default.displayName(atPath: appURL.path)
-        statusLabel.stringValue = "已设为“\(appName)”打开"
+        statusLabel.stringValue = L("已设为“\(appName)”打开")
     }
 
     @objc func computeHash(_ sender: NSMenuItem) {
@@ -2157,11 +2157,11 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             let value = try HashComputer.hash(url, kind: kind)
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(value, forType: .string)
-            Dialog.alert(title: "\(kind.rawValue) 哈希值",
-                         message: "\(value)\n\n已复制到剪贴板。",
+            Dialog.alert(title: L("\(kind.rawValue) 哈希值"),
+                         message: L("\(value)\n\n已复制到剪贴板。"),
                          window: view.window)
         } catch {
-            Dialog.alert(title: "计算哈希失败", message: error.localizedDescription, window: view.window)
+            Dialog.alert(title: L("计算哈希失败"), message: error.localizedDescription, window: view.window)
         }
     }
 
@@ -2202,7 +2202,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     /// “始终以此方式打开”子菜单：列出系统认可的应用，并把选中的应用设为该文件类型的默认打开方式
     private func alwaysOpenMenuItem(for urls: [URL]) -> NSMenuItem {
-        let item = NSMenuItem(title: "始终以此方式打开", action: nil, keyEquivalent: "")
+        let item = NSMenuItem(title: L("始终以此方式打开"), action: nil, keyEquivalent: "")
         let appMenu = NSMenu()
         if let url = urls.first {
             let apps = NSWorkspace.shared.urlsForApplications(toOpen: url)
@@ -2221,7 +2221,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
                 appMenu.addItem(appItem)
             }
             if apps.isEmpty {
-                let emptyItem = NSMenuItem(title: "（没有可用应用）", action: nil, keyEquivalent: "")
+                let emptyItem = NSMenuItem(title: L("（没有可用应用）"), action: nil, keyEquivalent: "")
                 emptyItem.isEnabled = false
                 appMenu.addItem(emptyItem)
             }
@@ -2232,7 +2232,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     private func hashMenuItem() -> NSMenuItem {
-        let item = NSMenuItem(title: "计算哈希值", action: nil, keyEquivalent: "")
+        let item = NSMenuItem(title: L("计算哈希值"), action: nil, keyEquivalent: "")
         let menu = NSMenu()
         for kind in HashKind.allCases {
             let hashItem = NSMenuItem(title: kind.rawValue, action: #selector(computeHash(_:)), keyEquivalent: "")
@@ -2313,45 +2313,45 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
             switch id {
             case .open:
-                add("打开", #selector(openSelected), "\r", enabled: hasSelection)
+                add(L("打开"), #selector(openSelected), "\r", enabled: hasSelection)
             case .openAlways:
                 menu.addItem(alwaysOpenMenuItem(for: urls))
             case .openInOtherPane:
-                add("在新窗格中打开", #selector(openInOtherPane), enabled: hasSelection)
+                add(L("在新窗格中打开"), #selector(openInOtherPane), enabled: hasSelection)
             case .openInNewWindow:
-                add("新窗口打开", #selector(openInNewWindow), enabled: hasSelection && isDirectory(urls[0]))
+                add(L("新窗口打开"), #selector(openInNewWindow), enabled: hasSelection && isDirectory(urls[0]))
             case .openInTerminal:
-                add("在终端打开", #selector(openInTerminal))
+                add(L("在终端打开"), #selector(openInTerminal))
             case .separatorAfterOpen, .separatorAfterHash, .separatorAfterRename,
                  .separatorAfterPaste, .separatorBeforeRefresh:
                 menu.addItem(.separator())
             case .newFolder:
-                add("新建文件夹", #selector(newFolder))
+                add(L("新建文件夹"), #selector(newFolder))
             case .deletePermanently:
                 // 按用户要求不再标红，与其它菜单项保持一致
-                add("直接删除", #selector(deleteSelectedPermanently), enabled: hasSelection)
+                add(L("直接删除"), #selector(deleteSelectedPermanently), enabled: hasSelection)
             case .computeHash:
                 let item = hashMenuItem()
                 item.isEnabled = singleFile
                 menu.addItem(item)
             case .rename:
-                add("重命名", #selector(renameSelected), enabled: hasSelection)
+                add(L("重命名"), #selector(renameSelected), enabled: hasSelection)
             case .cut:
-                add("剪切", #selector(cutSelected), "x", enabled: hasSelection)
+                add(L("剪切"), #selector(cutSelected), "x", enabled: hasSelection)
             case .copy:
-                add("复制", #selector(copySelected), "c", enabled: hasSelection)
+                add(L("复制"), #selector(copySelected), "c", enabled: hasSelection)
             case .paste:
-                add("粘贴到此处", #selector(pasteHere), "v")
+                add(L("粘贴到此处"), #selector(pasteHere), "v")
             case .trash:
-                add("移到废纸篓", #selector(trashSelected), enabled: hasSelection)
+                add(L("移到废纸篓"), #selector(trashSelected), enabled: hasSelection)
             case .copyPath:
-                add("拷贝路径", #selector(copyPath), enabled: hasSelection)
+                add(L("拷贝路径"), #selector(copyPath), enabled: hasSelection)
             case .revealInFinder:
-                add("在访达中显示", #selector(revealInFinder))
+                add(L("在访达中显示"), #selector(revealInFinder))
             case .showInfo:
-                add("显示简介", #selector(showInfo), enabled: hasSelection)
+                add(L("显示简介"), #selector(showInfo), enabled: hasSelection)
             case .refresh:
-                add("刷新", #selector(refresh), "r")
+                add(L("刷新"), #selector(refresh), "r")
             case .sevenZip:
                 // 压缩包右键显示解压组，其余显示压缩组；位置由偏好设置中的顺序决定
                 guard hasSelection else { break }
@@ -2382,15 +2382,15 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
         if !archives.isEmpty {
             // 右键对象包含压缩包：解压相关操作
-            addSub("用 7-Zip 打开", #selector(zipOpenArchive(_:)), archives, icon: SevenZipIcon.view)
-            addSub("解压文件…", #selector(zipExtractFiles(_:)), archives, icon: SevenZipIcon.extract)
-            addSub("解压到 \"\(archives[0].deletingPathExtension().lastPathComponent)\"",
+            addSub(L("用 7-Zip 打开"), #selector(zipOpenArchive(_:)), archives, icon: SevenZipIcon.view)
+            addSub(L("解压文件…"), #selector(zipExtractFiles(_:)), archives, icon: SevenZipIcon.extract)
+            addSub(L("解压到 \"\(archives[0].deletingPathExtension().lastPathComponent)\""),
                    #selector(zipExtractToFolder(_:)), archives, icon: SevenZipIcon.extractTo)
-            addSub("解压到当前文件夹", #selector(zipExtractHere(_:)), archives, icon: SevenZipIcon.extract)
+            addSub(L("解压到当前文件夹"), #selector(zipExtractHere(_:)), archives, icon: SevenZipIcon.extract)
         } else {
             // 普通文件/文件夹：压缩相关操作
-            addSub("添加到压缩文件…", #selector(zipAddToArchive(_:)), urls, icon: SevenZipIcon.add)
-            addSub("添加到 \"\(currentURL.lastPathComponent)\"",
+            addSub(L("添加到压缩文件…"), #selector(zipAddToArchive(_:)), urls, icon: SevenZipIcon.add)
+            addSub(L("添加到 \"\(currentURL.lastPathComponent)\""),
                    #selector(zipQuickAdd(_:)), urls, icon: SevenZipIcon.add)
         }
         item.submenu = sub
@@ -2409,10 +2409,10 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             guard let self else { return }
             let result = SevenZip.compress(urls, to: archive, options: options)
             if result.ok {
-                self.statusLabel.stringValue = "已创建压缩包：\(archive.lastPathComponent)"
+                self.statusLabel.stringValue = L("已创建压缩包：\(archive.lastPathComponent)")
                 self.refresh()
             } else {
-                Dialog.alert(title: "压缩失败", message: result.stderr, window: self.view.window)
+                Dialog.alert(title: L("压缩失败"), message: result.stderr, window: self.view.window)
             }
         }
         panel.run()
@@ -2427,10 +2427,10 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         let archive = SevenZip.defaultArchiveURL(in: currentURL, ext: options.fileExtension)
         let result = SevenZip.compress(urls, to: archive, options: options)
         if result.ok {
-            statusLabel.stringValue = "已创建压缩包：\(archive.lastPathComponent)"
+            statusLabel.stringValue = L("已创建压缩包：\(archive.lastPathComponent)")
             refresh()
         } else {
-            Dialog.alert(title: "压缩失败", message: result.stderr, window: view.window)
+            Dialog.alert(title: L("压缩失败"), message: result.stderr, window: view.window)
         }
     }
 
@@ -2440,7 +2440,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         browser.showWindow(nil)
         browser.open { ok, message in
             if !ok {
-                Dialog.alert(title: "打开压缩包失败", message: message)
+                Dialog.alert(title: L("打开压缩包失败"), message: message)
             }
         }
     }
@@ -2455,10 +2455,10 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             try? FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
             let result = SevenZip.extract(archive, to: destination, password: password)
             if result.ok {
-                self.statusLabel.stringValue = "已解压到：\(destination.lastPathComponent)"
+                self.statusLabel.stringValue = L("已解压到：\(destination.lastPathComponent)")
                 self.refresh()
             } else {
-                Dialog.alert(title: "解压失败", message: result.stderr, window: self.view.window)
+                Dialog.alert(title: L("解压失败"), message: result.stderr, window: self.view.window)
             }
         }
         panel.run()
@@ -2470,10 +2470,10 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         let destination = archive.deletingLastPathComponent().appendingPathComponent(base)
         let result = SevenZip.extract(archive, to: destination)
         if result.ok {
-            statusLabel.stringValue = "已解压到：\(base)"
+            statusLabel.stringValue = L("已解压到：\(base)")
             refresh()
         } else {
-            Dialog.alert(title: "解压失败", message: result.stderr, window: view.window)
+            Dialog.alert(title: L("解压失败"), message: result.stderr, window: view.window)
         }
     }
 
@@ -2482,10 +2482,10 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         let destination = archive.deletingLastPathComponent()
         let result = SevenZip.extract(archive, to: destination)
         if result.ok {
-            statusLabel.stringValue = "已解压到当前文件夹"
+            statusLabel.stringValue = L("已解压到当前文件夹")
             refresh()
         } else {
-            Dialog.alert(title: "解压失败", message: result.stderr, window: view.window)
+            Dialog.alert(title: L("解压失败"), message: result.stderr, window: view.window)
         }
     }
 

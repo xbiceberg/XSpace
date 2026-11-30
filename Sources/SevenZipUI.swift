@@ -96,7 +96,7 @@ final class SevenZipCompressPanel: NSObject {
     private func buildWindow() {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 400),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "压缩文件名和参数"
+        window.title = L("压缩文件名和参数")
         window.isReleasedWhenClosed = false
 
         let root = NSView(frame: window.contentView!.bounds)
@@ -107,59 +107,59 @@ final class SevenZipCompressPanel: NSObject {
             root.addSubview(l)
         }
 
-        addLabel("压缩文件名：", 24, 350, 90)
+        addLabel(L("压缩文件名："), 24, 350, 90)
         nameField = PanelUI.field("\(defaultBaseName).7z", frame: NSRect(x: 120, y: 348, width: 300, height: 24))
         root.addSubview(nameField)
-        let hint = NSTextField(labelWithString: "保存在：\(directory.path)")
+        let hint = NSTextField(labelWithString: L("保存在：\(directory.path)"))
         hint.frame = NSRect(x: 24, y: 326, width: 470, height: 18)
         hint.font = .systemFont(ofSize: 11)
         hint.textColor = .secondaryLabelColor
         hint.lineBreakMode = .byTruncatingMiddle
         root.addSubview(hint)
 
-        addLabel("压缩格式：", 24, 286, 90)
-        formatPopup = PanelUI.popup(["7z（推荐）", "ZIP", "TAR"], frame: NSRect(x: 120, y: 284, width: 180, height: 24))
+        addLabel(L("压缩格式："), 24, 286, 90)
+        formatPopup = PanelUI.popup([L("7z（推荐）"), "ZIP", "TAR"], frame: NSRect(x: 120, y: 284, width: 180, height: 24))
         let formatIndex = ["7z", "zip", "tar"].firstIndex(of: AppSettings.sevenZipFormat) ?? 0
         formatPopup.selectItem(at: formatIndex)
         let defaultExt = ["7z", "zip", "tar"][formatIndex]
         nameField.stringValue = "\(defaultBaseName).\(defaultExt)"
         root.addSubview(formatPopup)
 
-        addLabel("压缩级别：", 24, 250, 90)
-        levelPopup = PanelUI.popup(["0 - 存储", "1 - 最快", "3 - 快速", "5 - 标准", "7 - 最大", "9 - 极限"],
+        addLabel(L("压缩级别："), 24, 250, 90)
+        levelPopup = PanelUI.popup([L("0 - 存储"), L("1 - 最快"), L("3 - 快速"), L("5 - 标准"), L("7 - 最大"), L("9 - 极限")],
                                    frame: NSRect(x: 120, y: 248, width: 180, height: 24))
         let levelValues = [0, 1, 3, 5, 7, 9]
         levelPopup.selectItem(at: levelValues.firstIndex(of: AppSettings.sevenZipLevel) ?? 3)
         root.addSubview(levelPopup)
 
-        addLabel("字典大小：", 24, 214, 90)
+        addLabel(L("字典大小："), 24, 214, 90)
         dictPopup = PanelUI.popup(["8 MB", "16 MB", "32 MB", "64 MB", "128 MB", "256 MB"],
                                   frame: NSRect(x: 120, y: 212, width: 180, height: 24))
         dictPopup.selectItem(at: 2)
         root.addSubview(dictPopup)
 
-        addLabel("分卷大小：", 24, 178, 90)
+        addLabel(L("分卷大小："), 24, 178, 90)
         volumeField = PanelUI.field("", frame: NSRect(x: 120, y: 176, width: 180, height: 24))
-        volumeField.placeholderString = "不分卷（如 100 表示 100MB）"
+        volumeField.placeholderString = L("不分卷（如 100 表示 100MB）")
         root.addSubview(volumeField)
 
-        addLabel("密码：", 24, 142, 90)
+        addLabel(L("密码："), 24, 142, 90)
         passwordField = PanelUI.field("", frame: NSRect(x: 120, y: 140, width: 180, height: 24))
-        passwordField.placeholderString = "留空则不加密"
+        passwordField.placeholderString = L("留空则不加密")
         root.addSubview(passwordField)
 
-        deleteCheck = PanelUI.checkbox("压缩后删除原文件", frame: NSRect(x: 120, y: 106, width: 220, height: 22))
+        deleteCheck = PanelUI.checkbox(L("压缩后删除原文件"), frame: NSRect(x: 120, y: 106, width: 220, height: 22))
         root.addSubview(deleteCheck)
 
-        let cancel = PanelUI.button("取消", frame: NSRect(x: 300, y: 36, width: 90, height: 30),
+        let cancel = PanelUI.button(L("取消"), frame: NSRect(x: 300, y: 36, width: 90, height: 30),
                                     target: self, action: #selector(cancel(_:)))
-        let ok = PanelUI.button("确定", frame: NSRect(x: 400, y: 36, width: 90, height: 30),
+        let ok = PanelUI.button(L("确定"), frame: NSRect(x: 400, y: 36, width: 90, height: 30),
                                 target: self, action: #selector(confirm(_:)))
         ok.keyEquivalent = "\r"
         root.addSubview(cancel)
         root.addSubview(ok)
 
-        let note = NSTextField(labelWithString: "开源版 7-Zip 支持 7z / ZIP / TAR；RAR 为专有格式，仅支持解压。")
+        let note = NSTextField(labelWithString: L("开源版 7-Zip 支持 7z / ZIP / TAR；RAR 为专有格式，仅支持解压。"))
         note.frame = NSRect(x: 24, y: 10, width: 470, height: 18)
         note.font = .systemFont(ofSize: 10)
         note.textColor = .tertiaryLabelColor
@@ -171,7 +171,7 @@ final class SevenZipCompressPanel: NSObject {
     @objc private func confirm(_ sender: Any) {
         let rawName = nameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !rawName.isEmpty else {
-            Dialog.alert(title: "请输入压缩文件名", message: "压缩文件名不能为空。", window: window)
+            Dialog.alert(title: L("请输入压缩文件名"), message: L("压缩文件名不能为空。"), window: window)
             return
         }
         let formats = ["7z", "zip", "tar"]
@@ -229,34 +229,34 @@ final class SevenZipExtractPanel: NSObject {
     private func buildWindow() {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 230),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "解压文件"
+        window.title = L("解压文件")
         window.isReleasedWhenClosed = false
         let root = NSView(frame: window.contentView!.bounds)
         window.contentView = root
 
-        let l1 = PanelUI.label("目标路径：", frame: NSRect(x: 24, y: 172, width: 90, height: 22))
+        let l1 = PanelUI.label(L("目标路径："), frame: NSRect(x: 24, y: 172, width: 90, height: 22))
         root.addSubview(l1)
         pathField = PanelUI.field(initialPath, frame: NSRect(x: 120, y: 170, width: 370, height: 24))
         root.addSubview(pathField)
 
-        let browse = PanelUI.button("选择…", frame: NSRect(x: 120, y: 136, width: 80, height: 26),
+        let browse = PanelUI.button(L("选择…"), frame: NSRect(x: 120, y: 136, width: 80, height: 26),
                                     target: self, action: #selector(chooseDirectory(_:)))
         root.addSubview(browse)
 
-        let l2 = PanelUI.label("密码：", frame: NSRect(x: 24, y: 104, width: 90, height: 22))
+        let l2 = PanelUI.label(L("密码："), frame: NSRect(x: 24, y: 104, width: 90, height: 22))
         root.addSubview(l2)
         passwordField = PanelUI.field("", frame: NSRect(x: 120, y: 102, width: 250, height: 24))
-        passwordField.placeholderString = "加密压缩包时填写"
+        passwordField.placeholderString = L("加密压缩包时填写")
         root.addSubview(passwordField)
 
-        let l3 = PanelUI.label("覆盖模式：", frame: NSRect(x: 24, y: 70, width: 90, height: 22))
+        let l3 = PanelUI.label(L("覆盖模式："), frame: NSRect(x: 24, y: 70, width: 90, height: 22))
         root.addSubview(l3)
-        modePopup = PanelUI.popup(["替换已有文件", "跳过已有文件"], frame: NSRect(x: 120, y: 68, width: 200, height: 24))
+        modePopup = PanelUI.popup([L("替换已有文件"), L("跳过已有文件")], frame: NSRect(x: 120, y: 68, width: 200, height: 24))
         root.addSubview(modePopup)
 
-        let cancel = PanelUI.button("取消", frame: NSRect(x: 300, y: 20, width: 90, height: 30),
+        let cancel = PanelUI.button(L("取消"), frame: NSRect(x: 300, y: 20, width: 90, height: 30),
                                     target: self, action: #selector(cancel(_:)))
-        let ok = PanelUI.button("确定", frame: NSRect(x: 400, y: 20, width: 90, height: 30),
+        let ok = PanelUI.button(L("确定"), frame: NSRect(x: 400, y: 20, width: 90, height: 30),
                                 target: self, action: #selector(confirm(_:)))
         ok.keyEquivalent = "\r"
         root.addSubview(cancel)
@@ -270,7 +270,7 @@ final class SevenZipExtractPanel: NSObject {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "选择"
+        panel.prompt = L("选择")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             self?.pathField.stringValue = url.path
@@ -280,7 +280,7 @@ final class SevenZipExtractPanel: NSObject {
     @objc private func confirm(_ sender: Any) {
         let path = pathField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !path.isEmpty else {
-            Dialog.alert(title: "请输入目标路径", message: "目标路径不能为空。", window: window)
+            Dialog.alert(title: L("请输入目标路径"), message: L("目标路径不能为空。"), window: window)
             return
         }
         onConfirm?(URL(fileURLWithPath: path), passwordField.stringValue)
@@ -348,7 +348,7 @@ final class ArchiveBrowserController: NSWindowController, NSTableViewDataSource,
         window.contentView = root
 
         // 顶部工具栏
-        let back = NSButton(title: "← 上级", target: self, action: #selector(goUp(_:)))
+        let back = NSButton(title: L("← 上级"), target: self, action: #selector(goUp(_:)))
         back.frame = NSRect(x: 12, y: 522, width: 80, height: 28)
         back.bezelStyle = .rounded
         root.addSubview(back)
@@ -360,12 +360,12 @@ final class ArchiveBrowserController: NSWindowController, NSTableViewDataSource,
         pathLabel.textColor = .secondaryLabelColor
         root.addSubview(pathLabel)
 
-        let extractSelected = NSButton(title: "解压选中项到…", target: self, action: #selector(extractSelectedTo(_:)))
+        let extractSelected = NSButton(title: L("解压选中项到…"), target: self, action: #selector(extractSelectedTo(_:)))
         extractSelected.frame = NSRect(x: 470, y: 522, width: 130, height: 28)
         extractSelected.bezelStyle = .rounded
         root.addSubview(extractSelected)
 
-        let reveal = NSButton(title: "在访达中显示", target: self, action: #selector(revealInFinder(_:)))
+        let reveal = NSButton(title: L("在访达中显示"), target: self, action: #selector(revealInFinder(_:)))
         reveal.frame = NSRect(x: 668, y: 522, width: 136, height: 28)
         reveal.bezelStyle = .rounded
         root.addSubview(reveal)
@@ -388,7 +388,7 @@ final class ArchiveBrowserController: NSWindowController, NSTableViewDataSource,
         tableView.setDraggingSourceOperationMask(.copy, forLocal: false)
         tableView.doubleAction = #selector(doubleClick(_:))
         tableView.target = self
-        for (identifier, title, width) in [("name", "名称", CGFloat(400)), ("size", "大小", CGFloat(110)), ("type", "类型", CGFloat(120)), ("date", "修改日期", CGFloat(170))] as [(String, String, CGFloat)] {
+        for (identifier, title, width) in [("name", L("名称"), CGFloat(400)), ("size", L("大小"), CGFloat(110)), ("type", L("类型"), CGFloat(120)), ("date", L("修改日期"), CGFloat(170))] as [(String, String, CGFloat)] {
             let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(identifier))
             col.title = title
             col.width = width
@@ -397,7 +397,7 @@ final class ArchiveBrowserController: NSWindowController, NSTableViewDataSource,
         scroll.documentView = tableView
         root.addSubview(scroll)
 
-        let hint = NSTextField(labelWithString: "提示：Shift/Command 点选或在空白处框选多个文件，拖放到 XSpace 窗口即可解压；双击文件先解压再打开。")
+        let hint = NSTextField(labelWithString: L("提示：Shift/Command 点选或在空白处框选多个文件，拖放到 XSpace 窗口即可解压；双击文件先解压再打开。"))
         hint.frame = NSRect(x: 12, y: 512, width: 700, height: 16)
         hint.font = .systemFont(ofSize: 10)
         hint.textColor = .tertiaryLabelColor
@@ -416,7 +416,7 @@ final class ArchiveBrowserController: NSWindowController, NSTableViewDataSource,
             let result = SevenZip.extract(self.archive, to: self.tempRoot)
             DispatchQueue.main.async {
                 if !result.ok {
-                    completion?(false, result.stderr.isEmpty ? "解压失败" : result.stderr)
+                    completion?(false, result.stderr.isEmpty ? L("解压失败") : result.stderr)
                     return
                 }
                 self.navigate(to: self.tempRoot)
@@ -434,7 +434,7 @@ final class ArchiveBrowserController: NSWindowController, NSTableViewDataSource,
             return a.displayName.localizedStandardCompare(b.displayName) == .orderedAscending
         }
         let relative = url.path.replacingOccurrences(of: tempRoot.path, with: "")
-        pathLabel.stringValue = relative.isEmpty ? "压缩包根目录" : "压缩包根目录\(relative)"
+        pathLabel.stringValue = relative.isEmpty ? L("压缩包根目录") : L("压缩包根目录\(relative)")
         tableView.reloadData()
     }
 
@@ -452,7 +452,7 @@ final class ArchiveBrowserController: NSWindowController, NSTableViewDataSource,
         let rows = tableView.selectedRowIndexes
         guard !rows.isEmpty else {
             let alert = NSAlert()
-            alert.messageText = "请先选择文件或文件夹"
+            alert.messageText = L("请先选择文件或文件夹")
             alert.alertStyle = .informational
             alert.runModal()
             return
@@ -469,8 +469,8 @@ final class ArchiveBrowserController: NSWindowController, NSTableViewDataSource,
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
-        panel.prompt = "解压到这里"
-        panel.message = "将选中的 \(paths.count) 项解压到："
+        panel.prompt = L("解压到这里")
+        panel.message = L("将选中的 \(paths.count) 项解压到：")
         panel.beginSheetModal(for: window!) { [weak self] response in
             guard response == .OK, let destination = panel.url else { return }
             DispatchQueue.global(qos: .userInitiated).async {
@@ -478,17 +478,17 @@ final class ArchiveBrowserController: NSWindowController, NSTableViewDataSource,
                 DispatchQueue.main.async {
                     let alert = NSAlert()
                     if result.ok {
-                        alert.messageText = "解压完成"
-                        alert.informativeText = "已解压 \(paths.count) 项到 \(destination.path)"
+                        alert.messageText = L("解压完成")
+                        alert.informativeText = L("已解压 \(paths.count) 项到 \(destination.path)")
                         alert.alertStyle = .informational
-                        alert.addButton(withTitle: "在访达中显示")
-                        alert.addButton(withTitle: "好")
+                        alert.addButton(withTitle: L("在访达中显示"))
+                        alert.addButton(withTitle: L("好"))
                         if alert.runModal() == .alertFirstButtonReturn {
                             NSWorkspace.shared.open(destination)
                         }
                     } else {
-                        alert.messageText = "解压失败"
-                        alert.informativeText = result.stderr.isEmpty ? "未知错误" : result.stderr
+                        alert.messageText = L("解压失败")
+                        alert.informativeText = result.stderr.isEmpty ? L("未知错误") : result.stderr
                         alert.alertStyle = .warning
                         alert.runModal()
                     }
@@ -533,7 +533,7 @@ final class ArchiveBrowserController: NSWindowController, NSTableViewDataSource,
             tf.frame = NSRect(x: 4, y: 3, width: column.width - 8, height: 18)
             cell.addSubview(tf)
         case "type":
-            let tf = ArchiveCellTextField(labelWithString: item.isDirectory ? "文件夹" : (item.url.pathExtension.uppercased().isEmpty ? "文件" : item.url.pathExtension.uppercased()))
+            let tf = ArchiveCellTextField(labelWithString: item.isDirectory ? L("文件夹") : (item.url.pathExtension.uppercased().isEmpty ? L("文件") : item.url.pathExtension.uppercased()))
             tf.frame = NSRect(x: 4, y: 3, width: column.width - 8, height: 18)
             cell.addSubview(tf)
         default:

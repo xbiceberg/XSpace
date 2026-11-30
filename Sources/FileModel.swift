@@ -58,16 +58,16 @@ struct FileItem: Identifiable, Hashable {
 
         if isAppBundle {
             // 应用程序包在系统里是目录，但在文件管理器中应显示为“应用程序”
-            self.kind = "应用程序"
+            self.kind = L("应用程序")
         } else if isDir.boolValue {
-            self.kind = "文件夹"
+            self.kind = L("文件夹")
         } else {
             var typeIdentifier: String?
             if let values = try? url.resourceValues(forKeys: [.typeIdentifierKey]) {
                 typeIdentifier = values.typeIdentifier
             }
             let type = UTType(typeIdentifier ?? "") ?? UTType(filenameExtension: url.pathExtension) ?? .data
-            self.kind = type.localizedDescription ?? "文件"
+            self.kind = type.localizedDescription ?? L("文件")
         }
         self.icon = IconCache.icon(for: url, isDirectory: self.isDirectory)
         // 命中缓存才给缩略图，未命中留空由界面异步补齐
@@ -260,7 +260,7 @@ enum IconCache {
 
 enum FileSizeFormatter {
     static func string(_ bytes: Int64) -> String {
-        if bytes < 1024 { return bytes == 0 ? "--" : "\(bytes) 字节" }
+        if bytes < 1024 { return bytes == 0 ? "--" : L("\(bytes) 字节") }
         let units = ["KB", "MB", "GB", "TB"]
         var value = Double(bytes) / 1024
         var index = 0

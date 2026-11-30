@@ -93,7 +93,7 @@ enum UndoIO {
             }
             return true
         } catch {
-            Dialog.alert(title: "撤销失败", message: "\(source.lastPathComponent)：\(error.localizedDescription)")
+            Dialog.alert(title: L("撤销失败"), message: "\(source.lastPathComponent)：\(error.localizedDescription)")
             return false
         }
     }
@@ -104,7 +104,7 @@ enum UndoIO {
             try FileManager.default.removeItem(at: url)
             return true
         } catch {
-            Dialog.alert(title: "撤销失败", message: "\(url.lastPathComponent)：\(error.localizedDescription)")
+            Dialog.alert(title: L("撤销失败"), message: "\(url.lastPathComponent)：\(error.localizedDescription)")
             return false
         }
     }
