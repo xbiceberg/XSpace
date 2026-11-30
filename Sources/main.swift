@@ -648,7 +648,7 @@ final class QuickAccessSettingsView: NSView, NSTableViewDataSource, NSTableViewD
 }
 
 /// 偏好设置里的分组卡片背景（圆角、细边框）
-final class SettingCardView: NSView {
+class SettingCardView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let rect = bounds.insetBy(dx: 0.5, dy: 0.5)
         let path = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
@@ -658,6 +658,16 @@ final class SettingCardView: NSView {
         path.lineWidth = 1
         path.stroke()
     }
+}
+
+/// 偏好设置「外观」页滚动内容的容器：坐标原点在左上角，便于自上而下堆叠分组
+final class FlippedDocumentView: NSView {
+    override var isFlipped: Bool { true }
+}
+
+/// 卡片内部同样按左上角为原点排版
+final class FlippedSettingCardView: SettingCardView {
+    override var isFlipped: Bool { true }
 }
 
 /// 菜单打开时（齿轮菜单 / 右键菜单 / 主菜单），系统按键分发被菜单吞掉，Carbon 热键收不到。
@@ -720,8 +730,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var accessibilityButton: NSButton?
     /// 「布局」页的单选按钮，切换时手动互斥
     private var layoutRadios: [NSButton] = []
-    /// 偏好设置的标签容器，布局变化时用它重建「外观」「壁纸」页
+    /// 偏好设置的标签容器，布局变化时用它重建「外观」页
     private weak var preferencesTabs: NSTabView?
+    /// 「外观」页的滚动内容根视图：壁纸状态文字按 tag 从这里查找刷新
+    private weak var preferencesDocumentView: NSView?
     /// 只有用户从“彻底退出”入口调用时才允许真正结束进程
     private var allowTermination = false
     /// 系统正在关机/重启：此时必须放行退出，否则 macOS 会判定本 App 阻止关机
@@ -1607,14 +1619,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc func showHelp() {
         Dialog.alert(
             title: "使用说明",
-            message: "布局：一个窗口内可显示 1~4 个窗格（偏好设置 → 布局 里切换），每个窗格独立目录与历史；「外观」「壁纸」里的分窗格设置会自动跟随窗格数量。\n\n导航：⌘[ 后退，⌘] 前进，⌘↑ 上层，⌘L 前往路径；鼠标侧键 X1/X2 对应后退/前进；触控板左右滑动同样有效。\n\n操作：双击打开，F2 重命名，Delete 直接移到废纸篓，⌘C/⌘X/⌘V 复制/剪切/粘贴；在窗格之间拖拽文件默认移动，按住 Option 拖拽则为复制。\n\n右键：打开、新窗口打开、新建文件夹、重命名、剪切、复制、粘贴、废纸篓、拷贝路径、显示简介。"
+            message: "布局：一个窗口内可显示 1~4 个窗格（偏好设置 → 布局 里切换），每个窗格独立目录与历史；「外观」里的分窗格设置会自动跟随窗格数量。\n\n导航：⌘[ 后退，⌘] 前进，⌘↑ 上层，⌘L 前往路径；鼠标侧键 X1/X2 对应后退/前进；触控板左右滑动同样有效。\n\n操作：双击打开，F2 重命名，Delete 直接移到废纸篓，⌘C/⌘X/⌘V 复制/剪切/粘贴；在窗格之间拖拽文件默认移动，按住 Option 拖拽则为复制。\n\n右键：打开、新窗口打开、新建文件夹、重命名、剪切、复制、粘贴、废纸篓、拷贝路径、显示简介。"
         )
     }
 
     @objc func showPreferences() {
         // 复用已经创建的偏好设置窗口（关闭后窗口对象仍然保留）
         if let preferencesWindow {
-            // 期间布局可能变过，重新生成「外观」「壁纸」页保证窗格行数正确
+            // 期间布局可能变过，重新生成「外观」页保证窗格行数正确
             rebuildPaneDependentTabs()
             preferencesWindow.makeKeyAndOrderFront(nil)
             return
@@ -1636,7 +1648,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         tabs.addTabViewItem(shortcutsTabItem())
         tabs.addTabViewItem(layoutTabItem())
         tabs.addTabViewItem(appearanceTabItem())
-        tabs.addTabViewItem(wallpaperTabItem())
         tabs.addTabViewItem(contextMenuTabItem())
         tabs.addTabViewItem(sevenZipTabItem())
         tabs.addTabViewItem(iconsTabItem())
@@ -1995,15 +2006,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         rebuildPaneDependentTabs()
     }
 
-    /// 布局切换后重建「外观」「壁纸」页，让窗格行数跟随当前布局
+    /// 布局切换后重建「外观」页，让窗格行数跟随当前布局
     private func rebuildPaneDependentTabs() {
         guard let tabs = preferencesTabs else { return }
-        for item in tabs.tabViewItems {
-            switch item.identifier as? String {
-            case "appearance": item.view = makeAppearanceView()
-            case "wallpaper": item.view = makeWallpaperView()
-            default: break
-            }
+        for item in tabs.tabViewItems where (item.identifier as? String) == "appearance" {
+            item.view = makeAppearancePage()
         }
         if let selected = tabs.selectedTabViewItem {
             tabs.selectTabViewItem(selected)
@@ -2099,85 +2106,208 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func appearanceTabItem() -> NSTabViewItem {
         let item = NSTabViewItem(identifier: "appearance")
         item.label = "外观"
-        item.view = makeAppearanceView()
+        item.view = makeAppearancePage()
         return item
     }
 
-    /// 「外观」页内容按当前布局的窗格数量生成，切换布局后会重建
-    private func makeAppearanceView() -> NSView {
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 520))
-
+    /// 「外观」页：全局壁纸 + 每个窗格的图标 / 文字 / 壁纸合并在一页，内容超出高度时可滚动。
+    /// 整页按当前布局的窗格数量生成，切换布局后重建。
+    private func makeAppearancePage() -> NSScrollView {
         iconSliders.removeAll()
         textSliders.removeAll()
         iconValueLabels.removeAll()
         textValueLabels.removeAll()
 
-        let paneCount = AppSettings.paneLayout.paneCount
-        let compact = paneCount >= PaneLayout.maxPanes
-        let topY: CGFloat = 456
-        let stride: CGFloat = compact ? 82 : 108
-        let innerGap: CGFloat = compact ? 34 : 40
+        let content = makeAppearanceContent()
 
-        view.addSubview(SettingCardView(frame: NSRect(x: 16, y: 140, width: 528, height: 360)))
-        let title = makeLabel("窗格细项", frame: NSRect(x: 34, y: 476, width: 110, height: 20), alignment: .right)
-        title.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
-        view.addSubview(title)
-        let countHint = makeLabel("当前布局共 \(paneCount) 个窗格，下面的细项按窗格顺序一一对应",
-                                  frame: NSRect(x: 152, y: 476, width: 376, height: 16))
-        countHint.font = NSFont.systemFont(ofSize: 11)
-        countHint.textColor = .secondaryLabelColor
-        view.addSubview(countHint)
-
-        for index in 0..<paneCount {
-            let top = topY - CGFloat(index) * stride
-
-            view.addSubview(makeLabel("窗格 \(index + 1) 图标大小",
-                                      frame: NSRect(x: 34, y: top, width: 110, height: 20), alignment: .right))
-            let iconSlider = makeSlider(min: 40, max: 256, value: Double(AppSettings.iconSize(for: index)),
-                                        frame: NSRect(x: 152, y: top - 2, width: 240, height: 20),
-                                        action: #selector(iconSizeChanged(_:)), tag: index)
-            let iconValue = makeValueLabel(frame: NSRect(x: 420, y: top, width: 56, height: 20))
-            view.addSubview(iconSlider)
-            view.addSubview(iconValue)
-            iconSliders.append(iconSlider)
-            iconValueLabels.append(iconValue)
-
-            view.addSubview(makeLabel("窗格 \(index + 1) 文字大小",
-                                      frame: NSRect(x: 34, y: top - innerGap, width: 110, height: 20), alignment: .right))
-            let textSlider = makeSlider(min: 10, max: 20, value: Double(AppSettings.textSize(for: index)),
-                                        frame: NSRect(x: 152, y: top - innerGap - 2, width: 240, height: 20),
-                                        action: #selector(textSizeChanged(_:)), tag: index)
-            let textValue = makeValueLabel(frame: NSRect(x: 420, y: top - innerGap, width: 56, height: 20))
-            view.addSubview(textSlider)
-            view.addSubview(textValue)
-            textSliders.append(textSlider)
-            textValueLabels.append(textValue)
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 560, height: 520))
+        scroll.autoresizingMask = [.width, .height]
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        scroll.documentView = content
+        preferencesDocumentView = content
+        // 内容比视口高，默认会停在中间；强制回到顶部
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        DispatchQueue.main.async {
+            scroll.contentView.scroll(to: .zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
         }
+        return scroll
+    }
 
-        // 文件与文件之间的间距：对所有窗格统一生效，文件夹和各种文件都一样
-        view.addSubview(makeLabel("文件间距",
-                                  frame: NSRect(x: 34, y: 156, width: 110, height: 20), alignment: .right))
-        let spacingSlider = makeSlider(min: 0, max: 60, value: Double(AppSettings.fileSpacing),
-                                       frame: NSRect(x: 152, y: 154, width: 240, height: 20),
-                                       action: #selector(fileSpacingChanged(_:)), tag: -1)
-        let spacingValue = makeValueLabel(frame: NSRect(x: 420, y: 156, width: 56, height: 20))
-        view.addSubview(spacingSlider)
-        view.addSubview(spacingValue)
-        fileSpacingSlider = spacingSlider
-        fileSpacingValueLabel = spacingValue
+    /// 每个窗格一组的四行高度（图标 / 文字 / 自定义壁纸 / 模糊+填充）
+    private static let paneBlockHeight: CGFloat = 104
+    /// 窗格分组之间的间隔
+    private static let paneBlockGap: CGFloat = 14
 
-        let reset = NSButton(title: "恢复默认", target: self, action: #selector(resetAppearanceDefaults))
-        reset.frame = NSRect(x: 32, y: 96, width: 100, height: 28)
-        reset.bezelStyle = .rounded
-        view.addSubview(reset)
-        let resetHint = makeLabel("仅重置各窗格的图标 / 文字大小与文件间距；滚轮缩放修饰键请到「快捷键」页设置",
-                                  frame: NSRect(x: 146, y: 100, width: 390, height: 20))
-        resetHint.font = NSFont.systemFont(ofSize: 11)
-        resetHint.textColor = .tertiaryLabelColor
-        view.addSubview(resetHint)
+    /// 整页内容：全局壁纸卡片 → 窗格细项卡片（每个窗格一组）→ 文件间距卡片
+    private func makeAppearanceContent() -> NSView {
+        let paneCount = AppSettings.paneLayout.paneCount
+        let globalCardH: CGFloat = 120
+        let spacingCardH: CGFloat = 80
+        let paneCardH = 38 + CGFloat(paneCount) * Self.paneBlockHeight
+            + CGFloat(paneCount - 1) * Self.paneBlockGap + 12
+        let totalH = 16 + globalCardH + 12 + paneCardH + 12 + spacingCardH + 16
+
+        let content = FlippedDocumentView(frame: NSRect(x: 0, y: 0, width: 560, height: totalH))
+
+        var top: CGFloat = 16
+        content.addSubview(makeGlobalWallpaperCard(top: top, height: globalCardH))
+        top += globalCardH + 12
+        content.addSubview(makePaneCard(top: top, height: paneCardH, paneCount: paneCount))
+        top += paneCardH + 12
+        content.addSubview(makeSpacingCard(top: top, height: spacingCardH))
 
         refreshAppearanceValues()
-        return view
+        return content
+    }
+
+    /// 全局壁纸卡片：作为未单独设置壁纸的窗格的兜底
+    private func makeGlobalWallpaperCard(top: CGFloat, height: CGFloat) -> NSView {
+        let card = FlippedSettingCardView(frame: NSRect(x: 16, y: top, width: 524, height: height))
+
+        let title = makeLabel("全局壁纸", frame: NSRect(x: 18, y: 12, width: 90, height: 20))
+        title.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        card.addSubview(title)
+
+        card.addSubview(makeButton("选择图片…", frame: NSRect(x: 100, y: 9, width: 104, height: 26),
+                                   action: #selector(chooseWallpaper(_:)), tag: -1))
+        card.addSubview(makeButton("清除", frame: NSRect(x: 212, y: 9, width: 64, height: 26),
+                                   action: #selector(clearWallpaper(_:)), tag: -1))
+        let path = makeLabel("", frame: NSRect(x: 286, y: 12, width: 220, height: 20),
+                             tag: 300, alignment: .right)
+        path.font = NSFont.systemFont(ofSize: 11)
+        path.textColor = .secondaryLabelColor
+        card.addSubview(path)
+
+        card.addSubview(makeLabel("高斯模糊", frame: NSRect(x: 18, y: 48, width: 76, height: 20)))
+        card.addSubview(makeSlider(min: 1, max: 100, value: Double(AppSettings.globalWallpaperBlur),
+                                   frame: NSRect(x: 100, y: 50, width: 200, height: 20),
+                                   action: #selector(globalBlurChanged(_:)), tag: -1))
+        card.addSubview(makeLabel("", frame: NSRect(x: 306, y: 48, width: 40, height: 20), tag: 400))
+
+        card.addSubview(makeLabel("填充方式", frame: NSRect(x: 18, y: 82, width: 76, height: 20)))
+        card.addSubview(makePopup(frame: NSRect(x: 100, y: 79, width: 110, height: 26),
+                                  selected: AppSettings.globalWallpaperMode.index,
+                                  action: #selector(globalWallpaperModeChanged(_:)), tag: 1000))
+        return card
+    }
+
+    /// 窗格细项卡片：每个窗格一组，图标大小 / 文字大小 / 自定义壁纸（含模糊、填充）相邻呈现
+    private func makePaneCard(top: CGFloat, height: CGFloat, paneCount: Int) -> NSView {
+        let card = FlippedSettingCardView(frame: NSRect(x: 16, y: top, width: 524, height: height))
+
+        let title = makeLabel("窗格细项", frame: NSRect(x: 18, y: 12, width: 90, height: 20))
+        title.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        card.addSubview(title)
+        let hint = makeLabel("\(paneCount) 个窗格 · 未设置自定义壁纸时使用全局壁纸",
+                             frame: NSRect(x: 200, y: 13, width: 306, height: 18), alignment: .right)
+        hint.font = NSFont.systemFont(ofSize: 11)
+        hint.textColor = .tertiaryLabelColor
+        card.addSubview(hint)
+
+        var blockTop: CGFloat = 38
+        for index in 0..<paneCount {
+            if index > 0 {
+                let line = NSBox(frame: NSRect(x: 18, y: blockTop - Self.paneBlockGap / 2,
+                                               width: 488, height: 1))
+                line.boxType = .separator
+                card.addSubview(line)
+            }
+            addPaneBlock(to: card, index: index, top: blockTop)
+            blockTop += Self.paneBlockHeight + Self.paneBlockGap
+        }
+        return card
+    }
+
+    /// 单个窗格的四行：图标大小、文字大小、自定义壁纸、模糊 + 填充
+    private func addPaneBlock(to card: NSView, index: Int, top: CGFloat) {
+        let stride: CGFloat = 26
+        let labelWidth: CGFloat = 150
+        let controlX: CGFloat = 174
+
+        // 图标大小
+        card.addSubview(makeLabel("窗格 \(index + 1) 图标大小",
+                                  frame: NSRect(x: 18, y: top, width: labelWidth, height: 20)))
+        let iconSlider = makeSlider(min: 40, max: 256, value: Double(AppSettings.iconSize(for: index)),
+                                    frame: NSRect(x: controlX, y: top + 1, width: 250, height: 20),
+                                    action: #selector(iconSizeChanged(_:)), tag: index)
+        let iconValue = makeValueLabel(frame: NSRect(x: 432, y: top, width: 56, height: 20))
+        card.addSubview(iconSlider)
+        card.addSubview(iconValue)
+        iconSliders.append(iconSlider)
+        iconValueLabels.append(iconValue)
+
+        // 文字大小
+        let textY = top + stride
+        card.addSubview(makeLabel("窗格 \(index + 1) 文字大小",
+                                  frame: NSRect(x: 18, y: textY, width: labelWidth, height: 20)))
+        let textSlider = makeSlider(min: 10, max: 20, value: Double(AppSettings.textSize(for: index)),
+                                    frame: NSRect(x: controlX, y: textY + 1, width: 250, height: 20),
+                                    action: #selector(textSizeChanged(_:)), tag: index)
+        let textValue = makeValueLabel(frame: NSRect(x: 432, y: textY, width: 56, height: 20))
+        card.addSubview(textSlider)
+        card.addSubview(textValue)
+        textSliders.append(textSlider)
+        textValueLabels.append(textValue)
+
+        // 自定义壁纸
+        let wallY = top + stride * 2
+        card.addSubview(makeLabel("窗格 \(index + 1) 自定义壁纸",
+                                  frame: NSRect(x: 18, y: wallY, width: labelWidth, height: 20)))
+        card.addSubview(makeButton("选择图片…", frame: NSRect(x: controlX, y: wallY - 1, width: 84, height: 24),
+                                   action: #selector(chooseWallpaper(_:)), tag: index))
+        card.addSubview(makeButton("清除", frame: NSRect(x: controlX + 90, y: wallY - 1, width: 46, height: 24),
+                                   action: #selector(clearWallpaper(_:)), tag: index))
+        let path = makeLabel("", frame: NSRect(x: controlX + 142, y: wallY, width: 176, height: 20),
+                             tag: 500 + index, alignment: .right)
+        path.font = NSFont.systemFont(ofSize: 11)
+        path.textColor = .secondaryLabelColor
+        card.addSubview(path)
+
+        // 模糊 + 填充
+        let blurY = top + stride * 3
+        card.addSubview(makeLabel("高斯模糊", frame: NSRect(x: 18, y: blurY, width: 90, height: 20)))
+        card.addSubview(makeSlider(min: 1, max: 100, value: Double(AppSettings.paneWallpaperBlur(for: index)),
+                                   frame: NSRect(x: controlX, y: blurY + 1, width: 180, height: 20),
+                                   action: #selector(paneBlurChanged(_:)), tag: index))
+        card.addSubview(makeLabel("", frame: NSRect(x: controlX + 186, y: blurY, width: 36, height: 20),
+                                  tag: 600 + index))
+        card.addSubview(makeLabel("填充", frame: NSRect(x: 410, y: blurY, width: 30, height: 20),
+                                  alignment: .right))
+        card.addSubview(makePopup(frame: NSRect(x: 440, y: blurY - 2, width: 66, height: 24),
+                                  selected: AppSettings.paneWallpaperMode(for: index).index,
+                                  action: #selector(paneWallpaperModeChanged(_:)), tag: 1100 + index))
+    }
+
+    /// 文件间距 + 恢复默认
+    private func makeSpacingCard(top: CGFloat, height: CGFloat) -> NSView {
+        let card = FlippedSettingCardView(frame: NSRect(x: 16, y: top, width: 524, height: height))
+
+        card.addSubview(makeLabel("文件间距", frame: NSRect(x: 18, y: 12, width: 76, height: 20)))
+        let slider = makeSlider(min: 0, max: 60, value: Double(AppSettings.fileSpacing),
+                                frame: NSRect(x: 100, y: 14, width: 240, height: 20),
+                                action: #selector(fileSpacingChanged(_:)), tag: -1)
+        let value = makeValueLabel(frame: NSRect(x: 348, y: 12, width: 56, height: 20))
+        card.addSubview(slider)
+        card.addSubview(value)
+        fileSpacingSlider = slider
+        fileSpacingValueLabel = value
+
+        let reset = NSButton(title: "恢复默认", target: self, action: #selector(resetAppearanceDefaults))
+        reset.frame = NSRect(x: 18, y: 42, width: 100, height: 26)
+        reset.bezelStyle = .rounded
+        card.addSubview(reset)
+        let hint = makeLabel("仅重置图标 / 文字大小与文件间距；滚轮缩放修饰键在「快捷键」页",
+                             frame: NSRect(x: 126, y: 46, width: 380, height: 18))
+        hint.font = NSFont.systemFont(ofSize: 11)
+        hint.textColor = .tertiaryLabelColor
+        card.addSubview(hint)
+        return card
     }
 
     /// 滑块右侧的数值（等宽数字，右对齐）
@@ -2219,123 +2349,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         AppSettings.fileSpacing = 1.5
         refreshAppearanceValues()
         notifyAppearanceChanged()
-    }
-
-    private func wallpaperTabItem() -> NSTabViewItem {
-        let item = NSTabViewItem(identifier: "wallpaper")
-        item.label = "壁纸"
-        item.view = makeWallpaperView()
-        return item
-    }
-
-    /// 「壁纸」页内容按当前布局的窗格数量生成，切换布局后会重建
-    private func makeWallpaperView() -> NSView {
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 520))
-
-        let paneCount = AppSettings.paneLayout.paneCount
-        let compact = paneCount >= PaneLayout.maxPanes
-
-        // 统一栅格：标签右对齐到同一列，所有控件从同一列起始
-        let cardX: CGFloat = 16
-        let cardW: CGFloat = 528
-        let labelX: CGFloat = 34
-        let labelW: CGFloat = 74
-        let controlX: CGFloat = 116
-        let cardRight = cardX + cardW             // 544
-        let stateW = cardRight - 20 - (controlX + 104 + 8 + 64 + 10)   // 状态文字可用宽度
-        let stateX = cardRight - 20 - stateW
-        let titleFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
-
-        // MARK: 全局壁纸
-        view.addSubview(SettingCardView(frame: NSRect(x: cardX, y: 344, width: cardW, height: 136)))
-
-        let globalTitle = makeLabel("全局壁纸", frame: NSRect(x: labelX, y: 450, width: labelW, height: 20),
-                                    alignment: .right)
-        globalTitle.font = titleFont
-        view.addSubview(globalTitle)
-        view.addSubview(makeButton("选择图片…", frame: NSRect(x: controlX, y: 447, width: 104, height: 26),
-                                   action: #selector(chooseWallpaper(_:)), tag: -1))
-        view.addSubview(makeButton("清除", frame: NSRect(x: controlX + 112, y: 447, width: 64, height: 26),
-                                   action: #selector(clearWallpaper(_:)), tag: -1))
-        let globalPath = makeLabel("", frame: NSRect(x: stateX, y: 450, width: stateW, height: 20),
-                                   tag: 300, alignment: .right)
-        globalPath.font = NSFont.systemFont(ofSize: 11)
-        globalPath.textColor = .secondaryLabelColor
-        view.addSubview(globalPath)
-
-        view.addSubview(makeLabel("高斯模糊", frame: NSRect(x: labelX, y: 410, width: labelW, height: 20),
-                                  alignment: .right))
-        view.addSubview(makeSlider(min: 1, max: 100, value: Double(AppSettings.globalWallpaperBlur),
-                                   frame: NSRect(x: controlX, y: 412, width: 196, height: 20),
-                                   action: #selector(globalBlurChanged(_:)), tag: -1))
-        view.addSubview(makeLabel("", frame: NSRect(x: controlX + 202, y: 410, width: 40, height: 20), tag: 400))
-
-        view.addSubview(makeLabel("填充方式", frame: NSRect(x: labelX, y: 376, width: labelW, height: 20),
-                                  alignment: .right))
-        view.addSubview(makePopup(frame: NSRect(x: controlX, y: 370, width: 110, height: 26),
-                                  selected: AppSettings.globalWallpaperMode.index,
-                                  action: #selector(globalWallpaperModeChanged(_:)), tag: 1000))
-
-        // MARK: 窗格独立壁纸
-        // 四窗格时压缩行距；窗格较少时卡片贴合内容，避免大片空白
-        let paneCardTop: CGFloat = 332
-        let firstRowY: CGFloat = compact ? 272 : 276
-        let rowStride: CGFloat = compact ? 68 : 84
-        let rowGap: CGFloat = compact ? 32 : 34
-        let lastRowY = firstRowY - CGFloat(paneCount - 1) * rowStride - rowGap
-        let paneCardBottom: CGFloat
-        if paneCount >= 3 {
-            paneCardBottom = compact ? 12 : 48
-        } else {
-            paneCardBottom = max(8, lastRowY - 26)
-        }
-
-        view.addSubview(SettingCardView(frame: NSRect(x: cardX, y: paneCardBottom,
-                                                     width: cardW, height: paneCardTop - paneCardBottom)))
-
-        let paneTitle = makeLabel("窗格壁纸", frame: NSRect(x: labelX, y: 300, width: labelW, height: 20),
-                                  alignment: .right)
-        paneTitle.font = titleFont
-        view.addSubview(paneTitle)
-        let paneHint = makeLabel("当前布局共 \(paneCount) 个窗格 · 未设置时使用全局壁纸",
-                                 frame: NSRect(x: controlX, y: 300, width: cardRight - 20 - controlX, height: 20),
-                                 alignment: .right)
-        paneHint.font = NSFont.systemFont(ofSize: 11)
-        paneHint.textColor = .tertiaryLabelColor
-        view.addSubview(paneHint)
-
-        for index in 0..<paneCount {
-            let rowA = firstRowY - CGFloat(index) * rowStride        // 第一行中线
-            let rowB = rowA - rowGap                                 // 第二行中线
-
-            view.addSubview(makeLabel("窗格 \(index + 1)", frame: NSRect(x: labelX, y: rowA - 10, width: labelW, height: 20),
-                                      alignment: .right))
-            view.addSubview(makeButton("选择图片…", frame: NSRect(x: controlX, y: rowA - 13, width: 104, height: 26),
-                                       action: #selector(chooseWallpaper(_:)), tag: index))
-            view.addSubview(makeButton("清除", frame: NSRect(x: controlX + 112, y: rowA - 13, width: 64, height: 26),
-                                       action: #selector(clearWallpaper(_:)), tag: index))
-            let pathLabel = makeLabel("", frame: NSRect(x: stateX, y: rowA - 10, width: stateW, height: 20),
-                                      tag: 500 + index, alignment: .right)
-            pathLabel.font = NSFont.systemFont(ofSize: 11)
-            pathLabel.textColor = .secondaryLabelColor
-            view.addSubview(pathLabel)
-
-            view.addSubview(makeLabel("模糊", frame: NSRect(x: labelX, y: rowB - 10, width: labelW, height: 20),
-                                      alignment: .right))
-            view.addSubview(makeSlider(min: 1, max: 100, value: Double(AppSettings.paneWallpaperBlur(for: index)),
-                                       frame: NSRect(x: controlX, y: rowB - 8, width: 196, height: 20),
-                                       action: #selector(paneBlurChanged(_:)), tag: index))
-            view.addSubview(makeLabel("", frame: NSRect(x: controlX + 202, y: rowB - 10, width: 40, height: 20),
-                                      tag: 600 + index))
-
-            view.addSubview(makeLabel("填充", frame: NSRect(x: controlX + 252, y: rowB - 10, width: 40, height: 20),
-                                      alignment: .right))
-            view.addSubview(makePopup(frame: NSRect(x: controlX + 300, y: rowB - 13, width: 110, height: 26),
-                                      selected: AppSettings.paneWallpaperMode(for: index).index,
-                                      action: #selector(paneWallpaperModeChanged(_:)), tag: 1100 + index))
-        }
-
-        return view
     }
 
     private func makeLabel(_ title: String, frame: NSRect, tag: Int = 0,
@@ -2391,14 +2404,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func updatePreferenceLabels() {
-        guard let content = preferencesWindow?.contentView else { return }
+        guard preferencesDocumentView != nil else { return }
         // 窗格数量随布局变化，按最大数量刷新；不存在的控件自然被忽略
         for index in 0..<PaneLayout.maxPanes {
-            (content.viewWithTag(500 + index) as? NSTextField)?.stringValue = wallpaperDisplayName(AppSettings.paneWallpaperPath(for: index))
-            (content.viewWithTag(600 + index) as? NSTextField)?.stringValue = "\(AppSettings.paneWallpaperBlur(for: index))"
+            (taggedView(500 + index) as? NSTextField)?.stringValue = wallpaperDisplayName(AppSettings.paneWallpaperPath(for: index))
+            (taggedView(600 + index) as? NSTextField)?.stringValue = "\(AppSettings.paneWallpaperBlur(for: index))"
         }
-        (content.viewWithTag(300) as? NSTextField)?.stringValue = wallpaperDisplayName(AppSettings.globalWallpaperPath)
-        (content.viewWithTag(400) as? NSTextField)?.stringValue = "\(AppSettings.globalWallpaperBlur)"
+        (taggedView(300) as? NSTextField)?.stringValue = wallpaperDisplayName(AppSettings.globalWallpaperPath)
+        (taggedView(400) as? NSTextField)?.stringValue = "\(AppSettings.globalWallpaperBlur)"
+    }
+
+    /// 「外观」页的控件在滚动视图里，按 tag 递归查找
+    private func taggedView(_ tag: Int) -> NSView? {
+        guard let root = preferencesDocumentView else { return nil }
+        return Self.findTaggedView(tag, in: root)
+    }
+
+    private static func findTaggedView(_ tag: Int, in view: NSView) -> NSView? {
+        if view.tag == tag { return view }
+        for subview in view.subviews {
+            if let found = findTaggedView(tag, in: subview) { return found }
+        }
+        return nil
     }
 
     @objc private func iconSizeChanged(_ sender: NSSlider) {
