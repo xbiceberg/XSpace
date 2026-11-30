@@ -195,15 +195,16 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     override func loadView() {
         let root = NSView()
         root.wantsLayer = true
-        // 不透明底色 + 上方叠 10% 壁纸：整体观感等同「90% 不透明」，
-        // 但底层始终不透明，前台/后台由系统合成时不会再一深一浅。
+        // 不透明底色 + 上方叠壁纸切片（前台 20% / 后台 10%），
+        // 底层始终不透明，前后台各自稳定，不会被系统材质改明暗。
         root.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         root.layer?.masksToBounds = true
         view = root
     }
 
-    /// 叠在底色上的壁纸区域，这个值就是壁纸能透出的比例
-    private static let wallpaperBleedAlpha: CGFloat = 0.10
+    /// 壁纸能透出的比例：前台 20%（=80% 不透明），退到后台 10%（=90% 不透明）
+    private static let activeBleedAlpha: CGFloat = 0.20
+    private static let inactiveBleedAlpha: CGFloat = 0.10
 
     /// 整窗壁纸生效时，把同一张壁纸在侧边栏位置的那一块按 10% 叠在底色上，
     /// 视觉上壁纸连续，又不依赖半透明图层，前后台表现一致。
@@ -216,15 +217,37 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         bleedView.image = image
         bleedView.frame = NSRect(origin: .zero, size: canvasSize)
         bleedView.isHidden = false
+        updateBleedAlpha()
+    }
+
+    /// 按窗口是否活动切换壁纸透出比例
+    private func updateBleedAlpha() {
+        let active = view.window?.isKeyWindow ?? true
+        bleedView.alphaValue = active ? Self.activeBleedAlpha : Self.inactiveBleedAlpha
+    }
+
+    @objc private func windowKeyStateChanged(_ note: Notification) {
+        guard let window = note.object as? NSWindow, window === view.window else { return }
+        updateBleedAlpha()
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         bleedView.imageScaling = .scaleAxesIndependently
         bleedView.imageFrameStyle = .none
-        bleedView.alphaValue = Self.wallpaperBleedAlpha
+        bleedView.alphaValue = Self.activeBleedAlpha
         bleedView.isHidden = true
         view.addSubview(bleedView)
+
+        // 前后台切换时调整壁纸透出比例
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowKeyStateChanged(_:)),
+            name: NSWindow.didBecomeKeyNotification, object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowKeyStateChanged(_:)),
+            name: NSWindow.didResignKeyNotification, object: nil
+        )
 
         titleLabel.frame = NSRect(x: 14, y: 0, width: 200, height: 34)
         titleLabel.font = NSFont.systemFont(ofSize: 14, weight: .semibold)
