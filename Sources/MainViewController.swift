@@ -375,7 +375,6 @@ final class MainViewController: NSViewController, PaneDelegate, SidebarDelegate,
         hideExt.state = AppSettings.hideKnownExtensions ? .on : .off
         hideExt.toolTip = "对已设置图标的文件类型隐藏后缀名，未设置图标的类型仍显示。"
         menu.addItem(hideExt)
-        menu.addItem(title: "输入法锁定…", action: #selector(openInputSourceSettings), target: self, keyEquivalent: "")
         menu.addItem(title: AppSettings.sidebarVisible ? "隐藏侧边栏" : "显示侧边栏",
                      action: #selector(globalToggleSidebar), target: self, keyEquivalent: "")
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
@@ -386,11 +385,6 @@ final class MainViewController: NSViewController, PaneDelegate, SidebarDelegate,
     @objc private func globalToggleHideExtensions() {
         AppSettings.hideKnownExtensions.toggle()
         NotificationCenter.default.post(name: .xspaceAppearanceChanged, object: nil)
-    }
-
-    @objc private func openInputSourceSettings() {
-        guard let app = NSApp.delegate as? AppDelegate else { return }
-        app.showInputSourcePreferences()
     }
 
     /// 首次布局后按比例划分各层 split；用户后续拖动不会被反复重置
