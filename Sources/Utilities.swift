@@ -1710,6 +1710,9 @@ enum FileOperations {
         var identicalDedup: [(source: URL, kept: URL)] = []
         for url in urls {
             let desired = directory.appendingPathComponent(url.lastPathComponent)
+            // 拖回它已经在的目录（等于原地不动）直接跳过：否则会被当成“同名且内容一致”，
+            // 走重复文件合并逻辑把来源删掉，看起来就是文件凭空消失。
+            if effectiveMove && desired.standardizedFileURL == url.standardizedFileURL { continue }
             var destination = desired
             var deduplicate = false
             var skip = false

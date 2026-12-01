@@ -27,6 +27,7 @@ enum Localization {
         "7 - 最大": "7 - maximum",
         "7-Zip 无法读取该文件。": "7-Zip cannot read the file.",
         "正常选择": "Normal Select",
+        "松开即移入": "Release to move into ",
         "后台运行": "Working in Background",
         "忙碌": "Busy",
         "精确选择": "Precision Select",

@@ -55,15 +55,28 @@ final class PaneContainerView: NSView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        pane?.validateExternalDrop(sender) ?? []
+        let op = pane?.validateExternalDrop(sender) ?? []
+        pane?.updateDropHint(pane?.dropDestination(atWindowPoint: sender.draggingLocation))
+        return op
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        pane?.validateExternalDrop(sender) ?? []
+        let op = pane?.validateExternalDrop(sender) ?? []
+        pane?.updateDropHint(pane?.dropDestination(atWindowPoint: sender.draggingLocation))
+        return op
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        super.draggingExited(sender)
+        pane?.updateDropHint(nil)
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        pane?.handleExternalDrop(sender) ?? false
+        guard let pane else { return false }
+        pane.updateDropHint(nil)
+        // 落在文件夹上就放进该文件夹，否则落到当前目录
+        let destination = pane.dropDestination(atWindowPoint: sender.draggingLocation)
+        return pane.handleExternalDrop(sender, into: destination ?? pane.currentURL)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -113,8 +126,9 @@ final class IconCollectionView: NSCollectionView {
     /// 目录/排序变化时重置 Shift 锚点
     func resetShiftAnchor() { shiftAnchorItem = nil }
 
-    /// 图标视图的 NSCollectionViewDelegate 落点方法只在有效 item 上调用，拖到空白处会被拒。
-    /// 直接重写拖拽目标方法，任何位置都转发给窗格处理，与列表模式行为一致。
+    /// 作为拖放目标：整个窗格都接受 fileURL。
+    /// 注意：从本视图自己拖出的拖拽，松手时不会走到 performDragOperation（只会收到 draggingExited），
+    /// 同窗格内拖进文件夹由 PaneViewController 在拖动结束时补做，见 draggingSession(_:endedAt:)。
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         pane?.validateExternalDrop(sender) ?? []
     }
@@ -124,14 +138,14 @@ final class IconCollectionView: NSCollectionView {
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        // 若正好落在文件夹 item 上则进入该文件夹，否则交给窗格落到当前目录
+        guard let pane else { return false }
         let point = convert(sender.draggingLocation, from: nil)
         if let indexPath = indexPathForItem(at: point),
-           let url = pane?.urlForDisplayedItem(at: indexPath.item),
+           let url = pane.urlForDisplayedItem(at: indexPath.item),
            (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
-            return pane?.handleExternalDrop(sender, into: url) ?? false
+            return pane.handleExternalDrop(sender, into: url)
         }
-        return pane?.handleExternalDrop(sender) ?? false
+        return pane.handleExternalDrop(sender)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -1214,6 +1228,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         collectionView.allowsEmptySelection = true
         collectionView.backgroundColors = [.clear]
         collectionView.register(IconCollectionViewItem.self, forItemWithIdentifier: itemIdentifier)
+        // 既要当拖动源也要当落点：落点走集合视图自己的 validateDrop / acceptDrop，
+        // 自己拖自己的情况由 draggingSession(_:endedAt:) 兜底（见 completeDropInsidePane）。
         collectionView.registerForDraggedTypes([.fileURL])
         collectionView.setDraggingSourceOperationMask([.move, .copy], forLocal: true)
         collectionView.setDraggingSourceOperationMask(.copy, forLocal: false)
@@ -2745,6 +2761,37 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         handleExternalDrop(info, into: currentURL)
     }
 
+    /// 拖放时鼠标所在位置对应的目标文件夹：落在文件夹图格（图标视图）或文件夹行（列表视图）上就返回它。
+    /// 图标视图的落点由 PaneContainerView 统一处理，这条路径是它的核心判断。
+    func dropDestination(atWindowPoint point: NSPoint) -> URL? {
+        switch viewMode {
+        case .icon:
+            let local = collectionView.convert(point, from: nil)
+            guard let indexPath = collectionView.indexPathForItem(at: local),
+                  indexPath.item < displayedItems.count else { return nil }
+            let item = displayedItems[indexPath.item]
+            return item.isDirectory ? item.url : nil
+        case .list:
+            let local = tableView.convert(point, from: nil)
+            let row = tableView.row(at: local)
+            guard row >= 0, row < displayedItems.count else { return nil }
+            let item = displayedItems[row]
+            return item.isDirectory ? item.url : nil
+        }
+    }
+
+    /// 拖到文件夹上时在状态栏提示松手去向，其余位置恢复默认状态文字
+    private var dropHintURL: URL?
+    func updateDropHint(_ url: URL?) {
+        guard dropHintURL != url else { return }
+        dropHintURL = url
+        if let url {
+            statusLabel.stringValue = L("松开即移入") + "「\(url.lastPathComponent)」"
+        } else {
+            statusLabel.stringValue = statusText()
+        }
+    }
+
     /// 整个窗格级别的拖放处理：落到指定目录（图标视图落在文件夹上时传入该文件夹）
     func handleExternalDrop(_ info: NSDraggingInfo, into destination: URL) -> Bool {
         let pasteboard = info.draggingPasteboard
@@ -2861,11 +2908,72 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         return displayedItems[indexPath.item].url.dragPasteboardItem
     }
 
+    /// 本次从本窗格拖出去的文件，拖动结束时补做“同窗格内拖进文件夹”要用
+    private var draggingURLs: [URL] = []
+
+    func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession,
+                        willBeginAt screenPoint: NSPoint, forItemsAt indexPaths: Set<IndexPath>) {
+        draggingURLs = indexPaths.compactMap { $0.item < displayedItems.count ? displayedItems[$0.item].url : nil }
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession,
+                        endedAt screenPoint: NSPoint, dragOperation operation: NSDragOperation) {
+        completeDropInsidePane(atScreenPoint: screenPoint, operation: operation, in: collectionView)
+    }
+
+    func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession,
+                   willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
+        draggingURLs = rowIndexes.compactMap { $0 < displayedItems.count ? displayedItems[$0].url : nil }
+    }
+
+    func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession,
+                   endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        completeDropInsidePane(atScreenPoint: screenPoint, operation: operation, in: tableView)
+    }
+
+    /// 同一个窗格里把文件拖到文件夹上：集合视图 / 表格既是拖动源又是目标时，
+    /// AppKit 松手不会派发落点回调（只发 draggingExited），操作类型为空。
+    /// 这里在拖动结束时判断松手点是否落在本窗格的文件夹上，是就自己完成移动。
+    private func completeDropInsidePane(atScreenPoint screenPoint: NSPoint, operation: NSDragOperation, in view: NSView) {
+        defer { draggingURLs = [] }
+        // 按 Esc 取消时也会带着空操作结束，此时鼠标键还按着，不能当成“落在文件夹上”
+        guard operation.isEmpty, !draggingURLs.isEmpty, NSEvent.pressedMouseButtons == 0 else { return }
+        guard let window = view.window else { return }
+        let local = view.convert(window.convertPoint(fromScreen: screenPoint), from: nil)
+        guard view.bounds.contains(local), let target = folderURL(at: local, in: view) else {
+            return
+        }
+        // 拖到自身上（或自身就是目标）不做任何事，避免把文件夹塞进自己里面
+        let sources = draggingURLs.filter { $0.standardizedFileURL != target.standardizedFileURL }
+        guard !sources.isEmpty else { return }
+        let results = FileOperations.copyItems(sources, into: target,
+                                               move: !NSEvent.modifierFlags.contains(.option))
+        refresh()
+        results.first.map { select(url: $0) }
+    }
+
+    /// 视图内坐标 → 该位置的文件夹（图标视图落在文件夹图格上、列表视图落在文件夹行上）
+    private func folderURL(at local: NSPoint, in view: NSView) -> URL? {
+        if let collection = view as? NSCollectionView {
+            guard let indexPath = collection.indexPathForItem(at: local),
+                  indexPath.item < displayedItems.count else { return nil }
+            let item = displayedItems[indexPath.item]
+            return item.isDirectory ? item.url : nil
+        }
+        if let table = view as? NSTableView {
+            let row = table.row(at: local)
+            guard row >= 0, row < displayedItems.count else { return nil }
+            let item = displayedItems[row]
+            return item.isDirectory ? item.url : nil
+        }
+        return nil
+    }
+
     func collectionView(_ collectionView: NSCollectionView, acceptDrop draggingInfo: NSDraggingInfo, indexPath: IndexPath, dropOperation: NSCollectionView.DropOperation) -> Bool {
         let urls = (draggingInfo.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL]) ?? []
         guard !urls.isEmpty else { return false }
         var destination = currentURL
-        if indexPath.item < displayedItems.count, displayedItems[indexPath.item].isDirectory {
+        if dropOperation == .on, indexPath.item < displayedItems.count, displayedItems[indexPath.item].isDirectory {
             destination = displayedItems[indexPath.item].url
         }
         let fromArchive = draggingInfo.draggingPasteboard.string(forType: SevenZip.archiveDragMarker) == "1"
@@ -2916,6 +3024,11 @@ private extension NSMenu {
 
 extension PaneViewController {
     func collectionView(_ collectionView: NSCollectionView, validateDrop draggingInfo: NSDraggingInfo, proposedIndexPath proposedDropIndexPath: AutoreleasingUnsafeMutablePointer<IndexPath>, dropOperation proposedDropOperation: UnsafeMutablePointer<NSCollectionView.DropOperation>) -> NSDragOperation {
+        // 落在文件夹图格上时用 .on（放进文件夹）；落在别处按“放到当前目录”处理
+        let index = proposedDropIndexPath.pointee.item
+        if index < displayedItems.count, displayedItems[index].isDirectory {
+            proposedDropOperation.pointee = .on
+        }
         return dragOperation(for: draggingInfo)
     }
 }
