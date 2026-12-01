@@ -1541,6 +1541,12 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     @objc private func showSortMenu(_ sender: NSButton) {
+        let menu = makeSortMenu()
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// 工具栏排序按钮与空白处右键的「排序」子菜单共用同一份内容
+    private func makeSortMenu() -> NSMenu {
         let menu = NSMenu()
         let options: [(String, PaneSortKey, Selector)] = [
             (L("按名称"), .name, #selector(sortByName)),
@@ -1563,7 +1569,14 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         descendingItem.target = self
         descendingItem.state = sortAscending ? .off : .on
         menu.addItem(descendingItem)
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+        return menu
+    }
+
+    /// 空白处右键菜单里的「排序」子菜单
+    private func sortSubMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(title: L("排序方式"), action: nil, keyEquivalent: "")
+        item.submenu = makeSortMenu()
+        return item
     }
 
     @objc private func showMoreMenu(_ sender: NSButton) {
@@ -2323,8 +2336,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         menu.popUp(positioning: nil, at: point, in: nil)
     }
 
-    /// - Parameter onBlank: 是否在空白处右键。空白处只显示「新建文件夹 / 粘贴 / 刷新」，
-    ///   文件上右键则显示文件操作项且不含这三项；「粘贴」在剪贴板无文件时完全隐藏。
+    /// - Parameter onBlank: 是否在空白处右键。空白处只显示「新建文件夹 / 粘贴 / 刷新 / 排序」，
+    ///   文件上右键则显示文件操作项且不含这几项；「粘贴」在剪贴板无文件时完全隐藏。
     private func contextMenu(onBlank: Bool = false) -> NSMenu {
         let menu = NSMenu()
         let urls = selectedURLs()
@@ -2333,7 +2346,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         let canPaste = clipboardHasFiles()
 
         // 只在空白处右键显示的项
-        let blankOnly: Set<ContextMenuItemID> = [.newFolder, .paste, .refresh]
+        let blankOnly: Set<ContextMenuItemID> = [.newFolder, .paste, .refresh, .sort]
 
         func add(_ title: String, _ action: Selector, _ key: String = "", enabled: Bool = true) {
             let item = menu.addItem(title: title, action: action, target: self, keyEquivalent: key)
@@ -2389,6 +2402,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
                 add(L("显示简介"), #selector(showInfo), enabled: hasSelection)
             case .refresh:
                 add(L("刷新"), #selector(refresh), "r")
+            case .sort:
+                menu.addItem(sortSubMenuItem())
             case .sevenZip:
                 // 压缩包右键显示解压组，其余显示压缩组；位置由偏好设置中的顺序决定
                 guard hasSelection else { break }

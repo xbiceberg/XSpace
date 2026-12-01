@@ -120,6 +120,8 @@ enum ContextMenuItemID: String, CaseIterable {
     // 以下只在空白处右键出现
     case newFolder
     case refresh
+    /// 排序子菜单（按名称 / 修改日期 / 大小 / 类型 + 递增 / 递减）
+    case sort
     // 默认不在菜单里，可在偏好设置中自行添加（保留旧值以兼容已存设置）
     case openInOtherPane
     case openInNewWindow
@@ -152,6 +154,7 @@ enum ContextMenuItemID: String, CaseIterable {
         case .revealInFinder: return L("在访达中显示")
         case .showInfo: return L("显示简介")
         case .refresh: return L("刷新")
+        case .sort: return L("排序方式")
         case .sevenZip: return "7-Zip"
         }
     }
@@ -258,6 +261,7 @@ enum AppSettings {
     private static let paneLayoutKey = "qspacelite.paneLayout"
     private static let contextMenuMigratedKey = "qspacelite.contextMenuMigratedNewWindow"
     private static let contextMenuMigratedSevenZipKey = "qspacelite.contextMenuMigratedSevenZip"
+    private static let contextMenuMigratedSortKey = "qspacelite.contextMenuMigratedSort"
     private static let sevenZipFormatKey = "qspacelite.sevenZipFormat"
     private static let sevenZipLevelKey = "qspacelite.sevenZipLevel"
     private static let mousecapeThemePathKey = "qspacelite.mousecapeThemePath"
@@ -692,14 +696,14 @@ enum AppSettings {
     /// 打开 / 始终以此方式打开 / 新窗口打开 / 分割线 /
     /// 重命名 / 剪切 / 复制 / 粘贴到此处 / 分割线 /
     /// 移到废纸篓 / 直接删除 / 在终端打开 / 7-Zip / 分割线 /
-    /// 新建文件夹 / 显示简介 / 刷新
+    /// 新建文件夹 / 显示简介 / 刷新 / 排序
     /// 未包含「在新窗格中打开 / 计算哈希值 / 拷贝路径 / 在访达中显示」。
     /// 注意：分隔符只关心位置，rawValue 沿用旧值以兼容用户已保存的设置。
     static var defaultContextMenuItems: [ContextMenuItemID] {
         [.open, .openAlways, .openInNewWindow, .separatorAfterOpen,
          .rename, .cut, .copy, .paste, .separatorAfterHash,
          .trash, .deletePermanently, .openInTerminal, .sevenZip, .separatorAfterRename,
-         .newFolder, .showInfo, .refresh]
+         .newFolder, .showInfo, .refresh, .sort]
     }
 
     /// 当前启用的右键菜单项（含顺序）；未配置时使用默认项
@@ -726,6 +730,14 @@ enum AppSettings {
                     defaults.set(items.map(\.rawValue), forKey: contextMenuItemsKey)
                 }
                 defaults.set(true, forKey: contextMenuMigratedSevenZipKey)
+            }
+            // 一次性迁移：排序子菜单默认开启，老配置补到末尾（可在右键菜单设置页移除）
+            if !defaults.bool(forKey: contextMenuMigratedSortKey) {
+                if !items.contains(.sort) {
+                    items.append(.sort)
+                    defaults.set(items.map(\.rawValue), forKey: contextMenuItemsKey)
+                }
+                defaults.set(true, forKey: contextMenuMigratedSortKey)
             }
             return items
         }
