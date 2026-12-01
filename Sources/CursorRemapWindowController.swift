@@ -204,7 +204,7 @@ final class CursorRemapWindowController: NSWindowController, NSTableViewDataSour
         guard !replacements.isEmpty else { close(); return }
         do {
             let wasApplied = MousecapeBridge.appliedCapeIdentifier() == theme.identifier
-            try WindowsCursorConverter.rewrite(theme: theme.url, replacements: replacements)
+            _ = try WindowsCursorConverter.rewrite(theme: theme.url, replacements: replacements)
             if wasApplied {
                 DispatchQueue.global(qos: .utility).async {
                     _ = MousecapeThemes.apply(theme: self.theme.url)

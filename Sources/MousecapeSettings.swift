@@ -260,6 +260,41 @@ enum MousecapeThemes {
         return NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:])
     }
 
+    /// 内置默认主题（随包附带，首次启动自动采用）
+    private static let bundledDefaultIdentifier = "Blau"
+    private static let bundledDefaultFileName = "Blau.cape"
+
+    /// 首次启动默认采用内置的 Blau 主题。
+    ///
+    /// 判定顺序：
+    /// 1. 已经套用过（`mousecapeDefaultAdopted`）→ 什么都不做；
+    /// 2. 用户自己选过主题、或主动恢复过系统默认 → 只补标记，尊重用户选择；
+    /// 3. 否则视为首启：把随包 Blau 复制进用户主题目录并记为当前主题，
+    ///    由随后的正常应用流程真正注册光标。
+    ///
+    /// 标记只在成功后写入；万一资源暂时不可用，下次启动还会再试一次。
+    static func adoptBundledDefaultIfNeeded() {
+        guard !AppSettings.mousecapeDefaultAdopted else { return }
+        guard !AppSettings.mousecapeThemeChosen, AppSettings.mousecapeThemePath == nil else {
+            AppSettings.mousecapeDefaultAdopted = true
+            return
+        }
+        guard let theme = bundledDefaultTheme() else { return }
+        AppSettings.mousecapeThemePath = theme.url.path
+        AppSettings.mousecapeDefaultAdopted = true
+    }
+
+    /// 在用户主题目录里找内置 Blau：文件名可能被用户改过，所以再按标识 / 名称兜一层
+    private static func bundledDefaultTheme() -> MousecapeTheme? {
+        let exact = directory.appendingPathComponent(bundledDefaultFileName)
+        if FileManager.default.fileExists(atPath: exact.path), let theme = parse(exact) {
+            return theme
+        }
+        return loadAll().first {
+            $0.identifier == bundledDefaultIdentifier || $0.name == bundledDefaultIdentifier
+        }
+    }
+
     /// 登录/重启后按用户设置恢复上次应用的主题。
     ///
     /// 只靠 App 启动后固定延迟应用是不可靠的：LaunchAgent 在登录早期启动，
@@ -273,6 +308,8 @@ enum MousecapeThemes {
     static func autoApplyIfNeeded() {
         // 启动时就把随包主题放进用户目录，设置页打开前也能被自动应用选中
         ensureDirectory()
+        // 首次启动：默认采用内置 Blau；之后只按用户自己的选择
+        adoptBundledDefaultIfNeeded()
         guard AppSettings.mousecapeAutoApply,
               let path = AppSettings.mousecapeThemePath,
               FileManager.default.fileExists(atPath: path) else { return }
@@ -510,6 +547,8 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
         let theme = themes[row]
         if MousecapeThemes.apply(theme: theme.url) {
             AppSettings.mousecapeThemePath = theme.url.path
+            // 用户自己选过主题后，首启默认主题不再回退
+            AppSettings.mousecapeThemeChosen = true
             // 应用主题即视为希望长期固定：同时打开启动自动应用，避免重启后丢失。
             AppSettings.mousecapeAutoApply = true
             // 若会话监听已安装，刷新它记录的主题路径，保证后续系统重置时应用的是最新主题。
@@ -526,7 +565,13 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
         // 真正的注册（含 ArrowS 等别名）由助手进程按状态分组完成。
         MousecapeThemes.restoreSystemCursors()
         AppSettings.mousecapeThemePath = nil
+        // 主动恢复系统默认也是一种明确选择，首启默认主题不应再把它改回 Blau
+        AppSettings.mousecapeThemeChosen = true
         updateControls()
+        // 真正的注销在助手进程里完成，状态栏要等它写完才能读到“系统默认光标”
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+            self?.updateControls()
+        }
     }
 
     @objc private func importTheme() {
@@ -604,6 +649,7 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
             try FileManager.default.trashItem(at: theme.url, resultingItemURL: nil)
             if AppSettings.mousecapeThemePath == theme.url.path {
                 AppSettings.mousecapeThemePath = nil
+                AppSettings.mousecapeThemeChosen = true
             }
             reload()
         } catch {

@@ -256,6 +256,8 @@ enum AppSettings {
     private static let mousecapeThemePathKey = "qspacelite.mousecapeThemePath"
     private static let mousecapeAutoApplyKey = "qspacelite.mousecapeAutoApply"
     private static let mousecapeVNCStaticKey = "qspacelite.mousecapeVNCStatic"
+    private static let mousecapeDefaultAdoptedKey = "qspacelite.mousecapeDefaultAdopted"
+    private static let mousecapeThemeChosenKey = "qspacelite.mousecapeThemeChosen"
     private static let fileIconOverridesKey = "qspacelite.fileIconOverrides"
     private static let customIconExtensionsKey = "qspacelite.customIconExtensions"
 
@@ -731,6 +733,20 @@ enum AppSettings {
                 defaults.removeObject(forKey: mousecapeThemePathKey)
             }
         }
+    }
+
+    /// 首次启动是否已经套用过内置默认主题（Blau）。
+    /// 每个安装只发生一次：写过这个标记后，后续启动只按用户自己的选择走。
+    static var mousecapeDefaultAdopted: Bool {
+        get { defaults.bool(forKey: mousecapeDefaultAdoptedKey) }
+        set { defaults.set(newValue, forKey: mousecapeDefaultAdoptedKey) }
+    }
+
+    /// 用户是否自己做过选择（应用过某个主题 / 主动恢复系统默认 / 删掉了正在用的主题）。
+    /// 为 true 时启动绝不会再用内置 Blau 覆盖用户的选择。
+    static var mousecapeThemeChosen: Bool {
+        get { defaults.bool(forKey: mousecapeThemeChosenKey) }
+        set { defaults.set(newValue, forKey: mousecapeThemeChosenKey) }
     }
 
     /// 启动时自动重新应用上次主题（应对应用光标在重启/注销后失效）。
