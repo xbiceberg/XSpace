@@ -3050,6 +3050,9 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession,
                         willBeginAt screenPoint: NSPoint, forItemsAt indexPaths: Set<IndexPath>) {
         draggingURLs = indexPaths.compactMap { $0.item < displayedItems.count ? displayedItems[$0.item].url : nil }
+        // 同窗格内的落点由 endedAt 补做，AppKit 收不到“已接受”的回调，松手时会先给拖动图片
+        // 播一段飞回原位的动画，等刷新后文件才消失。关掉归位动画，让文件直接落到目标文件夹。
+        session.animatesToStartingPositionsOnCancelOrFail = false
         beginDropTracking()
     }
 

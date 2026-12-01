@@ -62,15 +62,23 @@ python3 - > /tmp/xspace-patch.json <<'PY'
 import json
 d = json.load(open('/tmp/xspace-release.json'))
 body = d.get('body') or ''
-section = (
-    "### 拖放目标高亮\n"
-    "- 把文件拖到文件夹上时，目标文件夹按「被选中」的样式亮起："
-    "图标视图是灰底圆角 + 蓝色文件名标签，列表视图是整行强调色\n"
-    "- 状态栏同时提示「松开即移入「x」」；松手、按 Esc 取消、移出窗格都会立即熄灭\n"
-    "- 只做视觉反馈，不改变你已经选中的文件\n"
-)
-if '拖放目标高亮' not in body:
-    body = (body + "\n\n" + section).strip() + "\n"
+sections = [
+    ("拖放目标高亮", (
+        "### 拖放目标高亮\n"
+        "- 把文件拖到文件夹上时，目标文件夹按「被选中」的样式亮起："
+        "图标视图是灰底圆角 + 蓝色文件名标签，列表视图是整行强调色\n"
+        "- 状态栏同时提示「松开即移入「x」」；松手、按 Esc 取消、移出窗格都会立即熄灭\n"
+        "- 只做视觉反馈，不改变你已经选中的文件\n"
+    )),
+    ("松手后不再回原位", (
+        "### 图标视图拖放落点不再回弹\n"
+        "- 同窗格里把文件拖进文件夹，松手后文件直接落到目标文件夹，"
+        "不再先播放拖动图片飞回原位的动画\n"
+    )),
+]
+for marker, section in sections:
+    if marker not in body:
+        body = (body + "\n\n" + section).strip() + "\n"
 print(json.dumps({"body": body}))
 PY
 CODE=$("${CURL[@]}" -o /dev/null -w "%{http_code}" -X PATCH "${API}/releases/${RID}" \
