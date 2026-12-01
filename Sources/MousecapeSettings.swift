@@ -354,13 +354,18 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
 
         // 状态卡片
         addSubview(SettingCardView(frame: NSRect(x: 16, y: 388, width: 528, height: 116)))
-        addSubview(label(L("鼠标光标"), frame: NSRect(x: 34, y: 476, width: 76, height: 20),
+        addSubview(label(L("鼠标光标"), frame: NSRect(x: 34, y: 478, width: 76, height: 20),
                         alignment: .right, font: titleFont))
-        statusLabel = label("", frame: NSRect(x: 118, y: 476, width: 400, height: 20),
+        statusLabel = label("", frame: NSRect(x: 118, y: 478, width: 400, height: 20),
                             font: NSFont.systemFont(ofSize: 12, weight: .medium))
         addSubview(statusLabel)
-        addSubview(note(L("兼容 Mousecape 的 .cape 主题；应用后立即在系统范围生效。"),
-                        frame: NSRect(x: 118, y: 452, width: 410, height: 18)))
+        // 提示在英文下较长，留出两行高度并允许换行，避免被截断成 “it tak...ar correctly”。
+        let waitNote = note(L("应用新光标主题之后，需要等一两分钟光标才会正常，这是系统加载需要。"),
+                            frame: NSRect(x: 118, y: 440, width: 410, height: 30))
+        waitNote.lineBreakMode = .byWordWrapping
+        waitNote.maximumNumberOfLines = 2
+        waitNote.preferredMaxLayoutWidth = 410
+        addSubview(waitNote)
         let reset = NSButton(title: L("恢复系统默认"), target: self, action: #selector(resetCursors))
         reset.frame = NSRect(x: 118, y: 410, width: 130, height: 28)
         reset.bezelStyle = .rounded
@@ -551,7 +556,8 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
             AppSettings.mousecapeThemeChosen = true
             // 应用主题即视为希望长期固定：同时打开启动自动应用，避免重启后丢失。
             AppSettings.mousecapeAutoApply = true
-            // 若会话监听已安装，刷新它记录的主题路径，保证后续系统重置时应用的是最新主题。
+            // 刷新监听记录的主题：监听已安装时只更新主题、不再排队重应用，
+            // 避免切换后一两分钟内光标被反复重注册（短暂变默认 / 动画断续）。
             MousecapeBridge.startSessionMonitor(withCape: MousecapeThemes.completedCape(at: theme.url) as? [AnyHashable: Any] ?? [:],
                                                 path: theme.url.path)
             updateControls()

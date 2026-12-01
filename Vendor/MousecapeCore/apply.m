@@ -52,6 +52,13 @@ BOOL applyCapeForIdentifier(NSDictionary *cursor, NSString *identifier, BOOL res
                                           [cursor[MCCursorDictionaryHotSpotYKey] doubleValue]);
     CGSize size             = CGSizeMake([cursor[MCCursorDictionaryPointsWideKey] doubleValue],
                                          [cursor[MCCursorDictionaryPointsHighKey] doubleValue]);
+    // Mousecape / Mousecape-swiftUI：热点必须落在光标内部（0 <= x < width），
+    // 落在右/下边缘会被 CGSRegisterCursorWithImages 以 CGError 1000 拒绝。
+    // 从 .ani/.cur 转换来的主题常把热点写在 32/32 这种边缘值上，统一内移 1 点。
+    if (hotSpot.x < 0) hotSpot.x = 0;
+    if (hotSpot.y < 0) hotSpot.y = 0;
+    if (size.width > 0 && hotSpot.x >= size.width) hotSpot.x = size.width - 1;
+    if (size.height > 0 && hotSpot.y >= size.height) hotSpot.y = size.height - 1;
     NSArray *reps           = cursor[MCCursorDictionaryRepresentationsKey];
     NSMutableArray *images  = [NSMutableArray array];
 
@@ -158,6 +165,10 @@ static BOOL applyCapeInternal(NSDictionary *dictionary, BOOL isReapply) {
                 MMLog(BOLD RED "  Failed cursor %s (continuing)" RESET, key.UTF8String);
             }
         }
+
+        // 对齐 Mousecape-swiftUI：注册后 Dock 可能在短时间内把指针覆盖回默认图，
+        // 明确关掉它的覆盖，切换后立即呈现主题光标。
+        CGSSetDockCursorOverride(CGSMainConnectionID(), false);
 
         MMLog("Cape result: success=%lu skipped=%lu failed=%lu",
               (unsigned long)successCount, (unsigned long)skippedCount, (unsigned long)failedCount);

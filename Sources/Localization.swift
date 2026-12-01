@@ -109,7 +109,7 @@ enum Localization {
         "关闭": "Close",
         "关闭到后台（截图仍可用）": "Close to background (screenshots are still available)",
         "关闭窗口": "close window",
-        "兼容 Mousecape 的 .cape 主题；应用后立即在系统范围生效。": "Compatible with Mousecape's .cape theme; takes effect system-wide immediately upon application.",
+        "应用新光标主题之后，需要等一两分钟光标才会正常，这是系统加载需要。": "After applying a new cursor theme, it takes a minute or two for the cursors to appear correctly while the system loads them.",
         "内置星空（默认）": "Built-in starry sky (default)",
         "写入 .cape 主题文件失败。": "Failed to write to .cape theme file.",
         "分卷大小：": "Volume size:",

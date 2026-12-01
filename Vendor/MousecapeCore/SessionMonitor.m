@@ -110,17 +110,26 @@ static void reapplyNow(const char *reason) {
     XSLog(@"%s: reapply %@ -> %@", reason, path.lastPathComponent, ok ? @"OK" : @"FAILED");
 }
 
-static void scheduleReapply(void) {
+static void scheduleReapplyWithDelays(NSArray *delays) {
     int token = ++sApplyToken;
-    // 登录时 WindowServer 与会话逐步就绪，单次应用容易被随后的系统重置覆盖。
-    // reapply 幂等，多打几次更稳：覆盖从秒级到半分钟级的登录完成窗口。
-    for (NSNumber *delay in @[@0.5, @2.0, @6.0, @15.0, @30.0, @60.0, @120.0]) {
+    for (NSNumber *delay in delays) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
             if (token != sApplyToken) return;  // 已有更新事件，丢弃过期调度
             reapplyNow("scheduled");
         });
     }
+}
+
+// 登录早期 WindowServer 还没完全就绪，给三次短间隔补发即可（对齐 Mousecape：
+// 只在“系统确实会重置光标”的时机补应用，绝不把补发拖到一两分钟之后）。
+static void scheduleStartupReapply(void) {
+    scheduleReapplyWithDelays(@[@0.5, @2.0, @6.0]);
+}
+
+// 唤醒 / 解锁 / 换屏 / 切换用户：事件自身的处理需要一点时间，两次短补发足够。
+static void scheduleEventReapply(void) {
+    scheduleReapplyWithDelays(@[@0.5, @2.0]);
 }
 
 // 控制台用户变化：登录 / 注销 / 快速切换用户会触发
@@ -133,7 +142,7 @@ static void consoleUserChanged(SCDynamicStoreRef store, CFArrayRef changedKeys, 
         return;
     }
     dispatch_async(dispatch_get_main_queue(), ^{
-        scheduleReapply();
+        scheduleEventReapply();
     });
 }
 
@@ -147,7 +156,7 @@ static void displayReconfigured(CGDirectDisplayID display,
     }
     XSLog(@"display reconfigured (flags=0x%x)", (unsigned)flags);
     dispatch_async(dispatch_get_main_queue(), ^{
-        scheduleReapply();
+        scheduleEventReapply();
     });
 }
 
@@ -168,8 +177,10 @@ void MCStartSessionMonitorWithPath(NSString *capePath) {
     XSLog(@"startSessionMonitor path=%@", sCapePath ?: @"(nil)");
 
     if (sInstalled) {
-        XSLog(@"monitor already installed, refreshing path and reapplying");
-        scheduleReapply();
+        // 手动切换主题时也会走到这里：只更新监听用的主题，不再排队重应用。
+        // 旧实现会在此排 7 次（0.5～120 秒）reapply，切换后一两分钟里光标反复
+        // 被重注册，表现为短暂变回默认 / 动画断续，正是 Mousecape 没有的问题。
+        XSLog(@"monitor already installed, refreshing path only");
         return;
     }
 
@@ -214,25 +225,25 @@ void MCStartSessionMonitorWithPath(NSString *capePath) {
                       object:nil queue:[NSOperationQueue mainQueue]
                   usingBlock:^(NSNotification *note) {
         XSLog(@"session did become active");
-        scheduleReapply();
+        scheduleEventReapply();
     }];
     [wsnc addObserverForName:NSWorkspaceDidWakeNotification
                       object:nil queue:[NSOperationQueue mainQueue]
                   usingBlock:^(NSNotification *note) {
         XSLog(@"system did wake");
-        scheduleReapply();
+        scheduleEventReapply();
     }];
     // 屏幕解锁（锁屏后重新使用，系统可能重置光标）
     NSDistributedNotificationCenter *dnc = [NSDistributedNotificationCenter defaultCenter];
     [dnc addObserverForName:@"com.apple.screenIsUnlocked" object:nil queue:[NSOperationQueue mainQueue]
                 usingBlock:^(NSNotification *note) {
         XSLog(@"screen unlocked");
-        scheduleReapply();
+        scheduleEventReapply();
     }];
 
     // 先同步应用一次（此时若会话已就绪即可直接生效），再走多次延迟兜底。
     reapplyNow("initial");
-    scheduleReapply();
+    scheduleStartupReapply();
 }
 
 void MCStopSessionMonitor(void) {
