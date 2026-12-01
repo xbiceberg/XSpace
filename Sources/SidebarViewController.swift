@@ -23,7 +23,7 @@ private enum SidebarMetrics {
 
 private final class SidebarCellView: NSTableCellView {
     let ejectButton = NSButton(frame: NSRect(x: 0, y: 0, width: SidebarMetrics.ejectReserve, height: 16))
-    /// 卷容量条：填充部分表示已用比例，剩余可用空间以大写文字显示在条内
+    /// 卷容量条：填充部分表示已用比例，容量数值以大写文字显示在条内
     private let capacityTrack = NSView(frame: .zero)
     private let capacityFill = NSView(frame: .zero)
     private let capacityLabel = NSTextField(labelWithString: "")
@@ -99,16 +99,17 @@ private final class SidebarCellView: NSTableCellView {
     }
 
     func configure(image: NSImage?, title: String, header: Bool, eject: Bool,
-                   capacityFreeText: String? = nil, capacityUsed: CGFloat = 0) {
+                   capacityText: String? = nil, capacityToolTip: String? = nil,
+                   capacityUsed: CGFloat = 0) {
         isHeaderRow = header
         imageView?.image = image
         textField?.stringValue = title
         showsEject = eject
-        if let free = capacityFreeText {
+        if let text = capacityText {
             showsCapacity = true
             usedFraction = max(0, min(1, capacityUsed))
-            capacityLabel.stringValue = free.uppercased()
-            capacityLabel.toolTip = L("剩余可用 \(free)")
+            capacityLabel.stringValue = text.uppercased()
+            capacityLabel.toolTip = capacityToolTip ?? text
         } else {
             showsCapacity = false
         }
@@ -162,26 +163,29 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         let isQuickAccess: Bool
         let isBookmark: Bool
         let canEject: Bool
-        /// 卷的剩余可用空间文本（GB）；非卷项为 nil
-        let capacityFreeText: String?
+        /// 卷容量条上显示的文字（可用或已用）；非卷项为 nil
+        let capacityText: String?
+        /// 容量文字的完整说明（含“剩余可用 / 已使用”）
+        let capacityToolTip: String?
         let capacityUsed: CGFloat
 
         static func header(_ title: String) -> Entry {
             Entry(title: title, url: nil, icon: nil, isHeader: true, isAction: false,
                   action: nil, isQuickAccess: false, isBookmark: false, canEject: false,
-                  capacityFreeText: nil, capacityUsed: 0)
+                  capacityText: nil, capacityToolTip: nil, capacityUsed: 0)
         }
         static func item(_ title: String, _ url: URL, _ icon: NSImage?,
                          quickAccess: Bool = false, bookmark: Bool = false, ejectable: Bool = false,
-                         capacityFreeText: String? = nil, capacityUsed: CGFloat = 0) -> Entry {
+                         capacityText: String? = nil, capacityToolTip: String? = nil,
+                         capacityUsed: CGFloat = 0) -> Entry {
             Entry(title: title, url: url, icon: icon, isHeader: false, isAction: false,
                   action: nil, isQuickAccess: quickAccess, isBookmark: bookmark, canEject: ejectable,
-                  capacityFreeText: capacityFreeText, capacityUsed: capacityUsed)
+                  capacityText: capacityText, capacityToolTip: capacityToolTip, capacityUsed: capacityUsed)
         }
         static func action(_ title: String, _ icon: NSImage?, _ action: SidebarAction) -> Entry {
             Entry(title: title, url: nil, icon: icon, isHeader: false, isAction: true,
                   action: action, isQuickAccess: false, isBookmark: false, canEject: false,
-                  capacityFreeText: nil, capacityUsed: 0)
+                  capacityText: nil, capacityToolTip: nil, capacityUsed: 0)
         }
     }
 
@@ -287,6 +291,8 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
                                     name: NSWorkspace.didUnmountNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(customPathsChanged),
                                                name: .xspaceCustomPathsChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(capacityModeChanged),
+                                               name: .xspaceSidebarCapacityModeChanged, object: nil)
         rebuild()
     }
 
@@ -300,6 +306,10 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     }
 
     @objc private func customPathsChanged() {
+        DispatchQueue.main.async { [weak self] in self?.rebuild() }
+    }
+
+    @objc private func capacityModeChanged() {
         DispatchQueue.main.async { [weak self] in self?.rebuild() }
     }
 
@@ -330,25 +340,33 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
             let name = volume.lastPathComponent.isEmpty ? L("磁盘") : volume.lastPathComponent
             let ejectable = isEjectable(volume)
             let capacity = volumeCapacity(volume)
+            let showUsed = AppSettings.sidebarCapacityMode == .used
+            let capacityText = capacity.map { showUsed ? $0.usedText : $0.availableText }
+            let capacityToolTip = capacityText.map {
+                showUsed ? L("已使用 \($0)") : L("剩余可用 \($0)")
+            }
             list.append(.item(name, volume, Symbol.image(ejectable ? "externaldrive" : "internaldrive"),
                               ejectable: ejectable,
-                              capacityFreeText: capacity.freeText, capacityUsed: capacity.used))
+                              capacityText: capacityText, capacityToolTip: capacityToolTip,
+                              capacityUsed: capacity?.used ?? 0))
         }
         list.append(.item(L("废纸篓"), home.appendingPathComponent(".Trash"), Symbol.image("trash")))
         entries = list
         tableView.reloadData()
     }
 
-    /// 卷容量：已用比例 + 剩余可用空间（以 G 为单位）。读不到容量时两者为 nil / 0。
-    private func volumeCapacity(_ url: URL) -> (freeText: String?, used: CGFloat) {
+    /// 卷容量：已用比例 + 可用 / 已用两种文字（以 G 为单位，数字与 G 之间留空格）。
+    /// 读不到容量时返回 nil。
+    private func volumeCapacity(_ url: URL) -> (availableText: String, usedText: String, used: CGFloat)? {
         guard let values = try? url.resourceValues(forKeys: [
             .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey
-        ]), let total = values.volumeTotalCapacity, total > 0 else { return (nil, 0) }
+        ]), let total = values.volumeTotalCapacity, total > 0 else { return nil }
         let available = values.volumeAvailableCapacityForImportantUsage ?? Int64(values.volumeAvailableCapacity ?? 0)
-        let freeGB = Double(max(0, available)) / 1_000_000_000
-        let freeText = String(format: "%.0fG", freeGB)
+        func text(_ bytes: Int64) -> String {
+            String(format: "%.0f G", Double(max(0, bytes)) / 1_000_000_000)
+        }
         let used = CGFloat(max(0, min(1, 1 - Double(available) / Double(total))))
-        return (freeText, used)
+        return (text(available), text(Int64(total) - available), used)
     }
 
     /// 内置启动盘不显示推出；其它挂载卷（安装第三方软件的 DMG、外接磁盘等）显示推出按钮
@@ -378,7 +396,8 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
             return cell
         }()
         cell.configure(image: entry.icon, title: entry.title, header: entry.isHeader, eject: entry.canEject,
-                       capacityFreeText: entry.capacityFreeText, capacityUsed: entry.capacityUsed)
+                       capacityText: entry.capacityText, capacityToolTip: entry.capacityToolTip,
+                       capacityUsed: entry.capacityUsed)
         cell.onEject = { [weak self] in
             guard let self else { return }
             let row = self.tableView.row(for: cell)

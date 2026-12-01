@@ -57,6 +57,12 @@ struct QuickAccessItem: Codable, Equatable {
     var url: URL { URL(fileURLWithPath: path) }
 }
 
+/// 侧边栏容量条文字显示的内容：剩余可用空间或已使用空间
+enum SidebarCapacityMode: String {
+    case available
+    case used
+}
+
 /// “修饰键 + 滚轮调整图标大小”中可使用的修饰键
 enum IconResizeModifier: String, CaseIterable {
     case control
@@ -226,6 +232,7 @@ enum AppSettings {
     private static let hiddenKey = "qspacelite.showHiddenFiles"
     private static let hideKnownExtensionsKey = "qspacelite.hideKnownExtensions"
     private static let sidebarKey = "qspacelite.sidebarVisible"
+    private static let sidebarCapacityModeKey = "qspacelite.sidebarCapacityMode"
     private static let languageKey = "qspacelite.language"
     private static let confirmTrashKey = "qspacelite.confirmTrash"
     private static let confirmDeleteKey = "qspacelite.confirmDelete"
@@ -393,6 +400,17 @@ enum AppSettings {
     static var sidebarVisible: Bool {
         get { defaults.object(forKey: sidebarKey) as? Bool ?? true }
         set { defaults.set(newValue, forKey: sidebarKey) }
+    }
+
+    /// 侧边栏容量条显示剩余可用空间还是已使用空间，默认可用
+    static var sidebarCapacityMode: SidebarCapacityMode {
+        get {
+            SidebarCapacityMode(rawValue: defaults.string(forKey: sidebarCapacityModeKey) ?? "") ?? .available
+        }
+        set {
+            defaults.set(newValue.rawValue, forKey: sidebarCapacityModeKey)
+            NotificationCenter.default.post(name: .xspaceSidebarCapacityModeChanged, object: nil)
+        }
     }
 
     /// 界面语言。默认中文，切换时会发通知让界面立即刷新。
@@ -846,6 +864,7 @@ private extension Array {
 extension Notification.Name {
     static let xspaceAppearanceChanged = Notification.Name("xspace.appearanceChanged")
     static let xspaceCustomPathsChanged = Notification.Name("xspace.customPathsChanged")
+    static let xspaceSidebarCapacityModeChanged = Notification.Name("xspace.sidebarCapacityModeChanged")
     static let xspaceShortcutChanged = Notification.Name("xspace.shortcutChanged")
     static let xspaceScreenshotSaved = Notification.Name("xspace.screenshotSaved")
     static let xspaceLayoutChanged = Notification.Name("xspace.layoutChanged")

@@ -1632,7 +1632,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             return
         }
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 560),
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 610),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -1643,7 +1643,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         window.title = L("偏好设置")
         window.center()
 
-        let tabs = NSTabView(frame: NSRect(x: 0, y: 0, width: 560, height: 560))
+        let tabs = NSTabView(frame: NSRect(x: 0, y: 0, width: 560, height: 610))
         tabs.addTabViewItem(generalTabItem())
         tabs.addTabViewItem(shortcutsTabItem())
         tabs.addTabViewItem(layoutTabItem())
@@ -2035,8 +2035,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func generalTabItem() -> NSTabViewItem {
-        // 内容比视口高一点，给「Language」单独留一张完整卡片，避免挤在顶部
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 520))
+        // 内容比视口高一点，给「Language」「磁盘容量」各留一张完整卡片，避免挤在顶部
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 570))
         let titleFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
 
         // 语言
@@ -2074,6 +2074,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         sidebar.frame = NSRect(x: 116, y: 366, width: 280, height: 22)
         sidebar.state = AppSettings.sidebarVisible ? .on : .off
         [hidden, confirm, confirmDelete, sidebar].forEach { view.addSubview($0) }
+
+        // 侧边栏磁盘容量
+        view.addSubview(SettingCardView(frame: NSRect(x: 16, y: 506, width: 528, height: 58)))
+        let capacityTitle = makeLabel(L("磁盘容量"), frame: NSRect(x: 34, y: 536, width: 132, height: 20), alignment: .right)
+        capacityTitle.font = titleFont
+        view.addSubview(capacityTitle)
+        let capacityPopup = NSPopUpButton(frame: NSRect(x: 180, y: 532, width: 160, height: 26), pullsDown: false)
+        capacityPopup.addItems(withTitles: [L("可用容量"), L("已使用容量")])
+        capacityPopup.selectItem(at: AppSettings.sidebarCapacityMode == .used ? 1 : 0)
+        capacityPopup.target = self
+        capacityPopup.action = #selector(changeSidebarCapacityMode(_:))
+        view.addSubview(capacityPopup)
+        let capacityHint = makeLabel(L("侧边栏磁盘名称右侧显示可用或已使用容量"),
+                                     frame: NSRect(x: 34, y: 512, width: 496, height: 16))
+        capacityHint.font = NSFont.systemFont(ofSize: 11)
+        capacityHint.textColor = .tertiaryLabelColor
+        view.addSubview(capacityHint)
 
         // 截图（快捷键在「快捷键」页）
         view.addSubview(SettingCardView(frame: NSRect(x: 16, y: 198, width: 528, height: 76)))
@@ -2552,6 +2569,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     @objc private func toggleSidebarCheckbox(_ sender: NSButton) {
         AppSettings.sidebarVisible = sender.state == .on
+    }
+
+    @objc private func changeSidebarCapacityMode(_ sender: NSPopUpButton) {
+        AppSettings.sidebarCapacityMode = sender.indexOfSelectedItem == 1 ? .used : .available
     }
 
     @objc private func chooseScreenshotDirectory() {
