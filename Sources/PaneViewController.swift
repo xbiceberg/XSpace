@@ -467,23 +467,33 @@ private func iconNameLineCount(_ name: String, width: CGFloat, font: NSFont) -> 
     return min(4, max(1, Int(ceil(rect.height / lineHeight))))
 }
 
-/// 重命名框的高度按当前文本实际折行数计算：一行文字就是一行高度，
-/// 长名字不限制最多行数，保证完整显示。
+/// 重命名框的高度：用 TextKit 按编辑框真实可用宽度排版，算出文字需要多高。
+/// 编辑时文字在 NSTextView 里（左右各 5pt lineFragmentPadding），单元格上下再各留 2pt；
+/// 用 boundingRect 手算在中英混排、长数字串里会少算一行，最后一行会被裁掉。
 private func renameTextHeight(_ name: String, width: CGFloat, font: NSFont) -> CGFloat {
-    let style = NSMutableParagraphStyle()
-    style.lineBreakMode = .byWordWrapping
-    let rect = (name as NSString).boundingRect(
-        with: NSSize(width: max(1, width), height: .greatestFiniteMagnitude),
-        options: [.usesLineFragmentOrigin, .usesFontLeading],
-        attributes: [.font: font, .paragraphStyle: style], context: nil)
+    let cellWidth = max(1, width - 4)          // 单元格左右内边距
+    let storage = NSTextStorage(string: name, attributes: [.font: font])
+    let container = NSTextContainer(size: NSSize(width: cellWidth, height: .greatestFiniteMagnitude))
+    container.lineFragmentPadding = 5
+    container.widthTracksTextView = false
+    let manager = NSLayoutManager()
+    manager.addTextContainer(container)
+    storage.addLayoutManager(manager)
+    manager.ensureLayout(for: container)
+    let needed = manager.usedRect(for: container).height
     let lineHeight = ceil(font.pointSize * 1.32)
-    return lineHeight * CGFloat(max(1, Int(ceil(rect.height / lineHeight))))
+    return max(lineHeight, ceil(needed) + 2)
 }
 
 /// 输入框四边留出的最小内边距（只包住文字，不再撑出空白）
 private let renameFieldPadding: CGFloat = 6
 
 final class IconCollectionViewItem: NSCollectionViewItem {
+    /// 图标 / 文件名在格子里的固定内边距，重命名框按同一套数值推算位置
+    static let iconTopInset: CGFloat = 6
+    static let iconLabelGap: CGFloat = 4
+    static let labelSideInset: CGFloat = 2
+
     private let tileView = IconTileView()
     /// 选中态灰色背景：底边贴着文件名标签，不与整行格子等高
     private let selectionBackgroundView = IconPassthroughView()
@@ -523,13 +533,13 @@ final class IconCollectionViewItem: NSCollectionViewItem {
         iconSizeConstraint = iconImageView.widthAnchor.constraint(equalToConstant: AppSettings.iconSize(for: paneIndex))
         nameHeightConstraint = nameLabel.heightAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
-            iconImageView.topAnchor.constraint(equalTo: tileView.topAnchor, constant: 6),
+            iconImageView.topAnchor.constraint(equalTo: tileView.topAnchor, constant: Self.iconTopInset),
             iconImageView.centerXAnchor.constraint(equalTo: tileView.centerXAnchor),
             iconSizeConstraint,
             iconImageView.heightAnchor.constraint(equalTo: iconImageView.widthAnchor),
-            nameLabel.topAnchor.constraint(equalTo: iconImageView.bottomAnchor, constant: 4),
-            nameLabel.leadingAnchor.constraint(equalTo: tileView.leadingAnchor, constant: 2),
-            nameLabel.trailingAnchor.constraint(equalTo: tileView.trailingAnchor, constant: -2),
+            nameLabel.topAnchor.constraint(equalTo: iconImageView.bottomAnchor, constant: Self.iconLabelGap),
+            nameLabel.leadingAnchor.constraint(equalTo: tileView.leadingAnchor, constant: Self.labelSideInset),
+            nameLabel.trailingAnchor.constraint(equalTo: tileView.trailingAnchor, constant: -Self.labelSideInset),
             nameHeightConstraint,
             // 灰底只包住图标与文件名；同行有长名字时不再向下多出一截空白。
             // 左右各留 1pt：相邻格子的间距 + 2pt 就是两个灰底之间的实际距离。
@@ -640,6 +650,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     private var inlineRenameURL: URL?
     /// 列表视图编辑时暂时隐藏的原始文件名标签，避免与输入框文字重影
     private var inlineRenameOriginalLabel: NSTextField?
+    /// 滚动时重定位重命名框
+    private var renameBoundsObserver: NSObjectProtocol?
     /// 重命名框固定顶边与宽度；输入文字变化时只调整高度，保持与原文件名重叠
     private var inlineRenameTop: CGFloat = 0
     private var inlineRenameLeft: CGFloat = 0
@@ -741,6 +753,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     deinit {
         autoRefreshTimer?.invalidate()
         autoRefreshTimer = nil
+        if let renameBoundsObserver { NotificationCenter.default.removeObserver(renameBoundsObserver) }
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -872,6 +885,15 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         scrollView.drawsBackground = false
         scrollView.backgroundColor = .clear
         containerView.addSubview(scrollView)
+        // 滚动时重命名框要跟着原文件走，否则会停在旧位置
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        renameBoundsObserver = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView,
+            queue: .main
+        ) { [weak self] _ in
+            self?.refreshInlineRenameFrame()
+        }
 
         statusLabel.font = NSFont.systemFont(ofSize: 10)
         statusLabel.textColor = .secondaryLabelColor
@@ -1194,6 +1216,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             collectionView.reloadData()
             tableView.reloadData()
         }
+        DispatchQueue.main.async { [weak self] in self?.refreshInlineRenameFrame() }
         updateWallpaper()
     }
 
@@ -1270,6 +1293,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
                 }
             }
         }
+        refreshInlineRenameFrame()
     }
 
     /// 由全局工具栏的可用宽度驱动，三个窗格各自的工具栏内容按同一宽度排布
@@ -1382,6 +1406,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         tableView.resetShiftAnchor()
         collectionView.resetShiftAnchor()
         if viewMode == .list { tableView.reloadData() } else { collectionView.reloadData() }
+        // 重载后行高 / 列位置可能变化，重命名框跟着重新贴合
+        DispatchQueue.main.async { [weak self] in self?.refreshInlineRenameFrame() }
         statusLabel.stringValue = statusText()
     }
 
@@ -1818,7 +1844,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         let fullName = url.lastPathComponent
         let baseName = isApp ? fullName : (fullName as NSString).deletingPathExtension
 
-        guard let anchor = renameAnchor(for: itemIndex) else { return }
+        guard let anchor = renameAnchor(forItemAt: itemIndex) else { return }
         inlineRenameTop = anchor.frame.maxY
         inlineRenameLeft = anchor.frame.minX
         inlineRenameWidth = anchor.frame.width
@@ -1876,8 +1902,11 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         statusLabel.stringValue = L("重命名：回车确认 · Esc 取消")
     }
 
-    /// 找到“文件名”在哪个视图里、放在什么位置
-    private func renameAnchor(for itemIndex: Int) -> (container: NSView, frame: NSRect, font: NSFont, alignment: NSTextAlignment, textHeight: CGFloat, label: NSTextField?)? {
+    /// 找到“文件名”在哪个视图里、放在什么位置。
+    /// text 非空时按该文本计算高度（图标模式随输入实时伸缩），否则用当前文件名。
+    private func renameAnchor(forItemAt itemIndex: Int, text: String? = nil)
+        -> (container: NSView, frame: NSRect, font: NSFont, alignment: NSTextAlignment, textHeight: CGFloat, label: NSTextField?)? {
+        guard displayedItems.indices.contains(itemIndex) else { return nil }
         if viewMode == .list {
             // 列可能被用户拖动重排，按标识找“名称”列，别假定它始终是第 0 列
             let nameColumn = tableView.tableColumns.firstIndex { $0.identifier.rawValue == "name" } ?? 0
@@ -1896,25 +1925,25 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             // textHeight = 0 表示列表单行模式：使用 NSTextFieldCell 默认文字区域
             return (cell, frame, font, .left, 0, text)
         }
-        guard let iconItem = collectionView.item(at: IndexPath(item: itemIndex, section: 0)) as? IconCollectionViewItem else {
+        // 位置按「布局属性 + 固定内边距」算，不再问单元格视图要坐标：
+        // 刚缩放图标、刚刷新目录或格子正在复用时，视图自身的 frame 还是旧的，
+        // 用它定位会把重命名框整体顶到上一行 / 压到图标上。
+        collectionView.layoutSubtreeIfNeeded()
+        guard let layout = collectionView.collectionViewLayout,
+              let attributes = layout.layoutAttributesForItem(at: IndexPath(item: itemIndex, section: 0)) else {
             return nil
         }
+        let cell = attributes.frame
         let font = NSFont.systemFont(ofSize: AppSettings.textSize(for: index))
-        let name = displayedItems[itemIndex].displayName
-        // 按完整名字计算高度，长名字多行展开时可以盖住下面的图标（Windows 资源管理器的行为）。
-        // 直接取文件名标签在 collectionView 里的实际位置，避免格子坐标换算偏差。
-        let labelFrameInGrid = iconItem.nameLabelFrame(in: collectionView)
-        // NSCollectionView 使用翻转坐标，标签顶部是 minY
-        let labelTop = labelFrameInGrid.minY
-        let width = labelFrameInGrid.width + 4
-        // 输入框顶部与原文件名顶部重合；多出的高度向下延伸并压住下一行图标。
-        let textHeight = renameTextHeight(name, width: width - 8, font: font)
-        // 输入框只包住文字；下方Icon通过临时隐藏让路，框内不再留空白。
+        let name = text ?? displayedItems[itemIndex].displayName
+        // NSCollectionView 使用翻转坐标：格子顶部 + 图标上内边距 + 图标高度 + 图标与名字间距
+        let labelTop = cell.minY + IconCollectionViewItem.iconTopInset + currentIconSize
+            + IconCollectionViewItem.iconLabelGap
+        // 输入框与文件名标签同宽，顶部与原文件名顶部重合；多出的高度向下延伸压住下一行图标。
+        let width = max(20, cell.width)
+        let textHeight = renameTextHeight(name, width: width, font: font)
         let fieldHeight = textHeight + renameFieldPadding
-        let fieldFrameInGrid = NSRect(x: labelFrameInGrid.minX - 2,
-                                      y: labelTop,
-                                      width: width,
-                                      height: fieldHeight)
+        let fieldFrameInGrid = NSRect(x: cell.minX, y: labelTop, width: width, height: fieldHeight)
         // 挂到窗格根视图而不是 collectionView：格子重载不会把输入框盖住，
         // 也能让多出的部分越过滚动视图边界压住下一行图标。
         let fieldFrame = collectionView.convert(fieldFrameInGrid, to: view)
@@ -1930,23 +1959,32 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         guard viewMode == .icon,
               let field = obj.object as? InlineRenameField,
               field === inlineRenameField else { return }
-        let textHeight = renameTextHeight(field.stringValue,
-                                          width: inlineRenameWidth - 8,
-                                          font: inlineRenameFont)
-        let height = textHeight + renameFieldPadding
-        field.frame = NSRect(x: inlineRenameLeft,
-                             y: inlineRenameTop - height,
-                             width: inlineRenameWidth,
-                             height: height)
-        field.preferredTextHeight = textHeight
-        // 让正在编辑的文本视图同步到新的顶部对齐区域。
-        // 编辑器实际挂在 _NSKeyboardFocusClipView 上，必须转换到它的直接父视图坐标，
-        // 之前转换到 field.superview（窗格根视图）会把编辑器挪到框体下方。
-        if let editor = field.currentEditor(), let editorSuperview = editor.superview {
-            let textRect = field.cell?.titleRect(forBounds: field.bounds) ?? field.bounds
-            editor.frame = field.convert(textRect, to: editorSuperview)
-        }
+        refreshInlineRenameFrame()
         field.needsDisplay = true
+    }
+
+    /// 按当前数据重新把重命名框贴到文件名上。
+    /// 滚动、缩放图标、刷新目录、窗格尺寸变化后都要调用，否则框会停在旧位置。
+    private func refreshInlineRenameFrame() {
+        guard let field = inlineRenameField, let url = inlineRenameURL,
+              let itemIndex = displayedItems.firstIndex(where: { $0.url == url }),
+              let anchor = renameAnchor(forItemAt: itemIndex, text: field.stringValue) else { return }
+        inlineRenameTop = anchor.frame.maxY
+        inlineRenameLeft = anchor.frame.minX
+        inlineRenameWidth = anchor.frame.width
+        inlineRenameFont = anchor.font
+        if field.frame != anchor.frame { field.frame = anchor.frame }
+        field.preferredTextHeight = anchor.textHeight
+        syncRenameEditorFrame(field)
+    }
+
+    /// 让正在编辑的文本视图同步到框体的文字区域。
+    /// 编辑器实际挂在 _NSKeyboardFocusClipView 上，必须转换到它的直接父视图坐标，
+    /// 转换到 field.superview（窗格根视图）会把编辑器挪到框体下方。
+    private func syncRenameEditorFrame(_ field: NSTextField) {
+        guard let editor = field.currentEditor(), let editorSuperview = editor.superview else { return }
+        let textRect = field.cell?.titleRect(forBounds: field.bounds) ?? field.bounds
+        editor.frame = field.convert(textRect, to: editorSuperview)
     }
 
     /// 提交（无参数版本供点击别处 / 导航时调用）

@@ -11,6 +11,11 @@ final class CursorRemapWindowController: NSWindowController, NSTableViewDataSour
     private var onSaved: (() -> Void)?
     private var onClosed: (() -> Void)?
     private let previewCache = NSCache<NSString, NSImage>()
+    /// 主题里内嵌的光标帧，老主题没有源文件时用它出预览
+    private lazy var themeCursors: [String: Any] =
+        (NSDictionary(contentsOf: theme.url)?["Cursors"] as? [String: Any]) ?? [:]
+    private var embeddedPreviewCache: [String: NSImage] = [:]
+    private var embeddedPreviewMisses = Set<String>()
 
     init(theme: MousecapeTheme, onSaved: (() -> Void)? = nil, onClosed: (() -> Void)? = nil) {
         self.theme = theme
@@ -104,7 +109,9 @@ final class CursorRemapWindowController: NSWindowController, NSTableViewDataSour
             let url = replacements[slot.identifier]
                 ?? slot.sourcePath.map { URL(fileURLWithPath: $0) }
             let imageView = NSImageView(frame: NSRect(x: 4, y: 3, width: 24, height: 24))
+            // 优先显示替换后的文件；没有源文件的老主题直接画 .cape 里内嵌的首帧
             imageView.image = url.flatMap { previewImage(for: $0) }
+                ?? embeddedPreview(for: slot.identifier)
             imageView.imageScaling = .scaleProportionallyUpOrDown
             imageView.imageFrameStyle = .none
             let filename = url?.lastPathComponent ?? L("未记录源文件")
@@ -135,6 +142,18 @@ final class CursorRemapWindowController: NSWindowController, NSTableViewDataSour
         cell.addSubview(field)
         cell.textField = field
         return cell
+    }
+
+    /// 主题内嵌光标帧的预览（带缓存，列表刷新时不重复解码）
+    private func embeddedPreview(for identifier: String) -> NSImage? {
+        if let cached = embeddedPreviewCache[identifier] { return cached }
+        if embeddedPreviewMisses.contains(identifier) { return nil }
+        guard let image = MousecapeThemes.cursorPreview(from: themeCursors, identifier: identifier) else {
+            embeddedPreviewMisses.insert(identifier)
+            return nil
+        }
+        embeddedPreviewCache[identifier] = image
+        return image
     }
 
     private func previewImage(for url: URL) -> NSImage? {

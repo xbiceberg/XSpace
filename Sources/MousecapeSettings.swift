@@ -75,6 +75,44 @@ enum MousecapeThemes {
         return NSImage(cgImage: topFrame, size: NSSize(width: 30, height: 30))
     }
 
+    /// 从主题的 Cursors 字典里取某个光标的首帧，供「编辑光标状态」列表显示预览。
+    /// 老主题没有记录源 ANI/CUR 文件，只能从 .cape 内嵌图片里取，否则那一列会是空白。
+    static func cursorPreview(from cursors: [String: Any], identifier: String, size: CGFloat = 64) -> NSImage? {
+        guard let cursor = cursors[identifier] as? [String: Any],
+              let representations = cursor["Representations"] as? [Any],
+              !representations.isEmpty else { return nil }
+        let frameCount = (cursor["FrameCount"] as? NSNumber)?.intValue ?? 1
+        // 取像素最多的那张（HiDPI 主题同时存 1x / 2x）
+        var best: CGImage?
+        for representation in representations {
+            guard let cg = cgImage(fromRepresentation: representation) else { continue }
+            if best == nil || cg.width * cg.height > best!.width * best!.height { best = cg }
+        }
+        guard var frame = best else { return nil }
+        // 动画存成一张纵向 sprite sheet：先裁出最上面那一帧，否则缩放后是一条竖纹
+        if frameCount > 1, representations.count < frameCount {
+            let frameHeight = frame.height / frameCount
+            if frameHeight > 0,
+               let cropped = frame.cropping(to: CGRect(x: 0,
+                                                       y: frame.height - frameHeight,
+                                                       width: frame.width,
+                                                       height: frameHeight)) {
+                frame = cropped
+            }
+        }
+        return NSImage(cgImage: frame, size: NSSize(width: size, height: size))
+    }
+
+    private static func cgImage(fromRepresentation representation: Any) -> CGImage? {
+        if let data = representation as? Data {
+            return NSImage(data: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        }
+        if let image = representation as? NSImage {
+            return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        }
+        return nil
+    }
+
     /// 统一的应用入口：VNC 兼容模式下只把 Normal 箭头压成首帧，其余光标保留动画。
     static func apply(theme url: URL) -> Bool {
         guard AppSettings.mousecapeVNCStatic else {
