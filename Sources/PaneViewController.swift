@@ -55,25 +55,19 @@ final class PaneContainerView: NSView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        let op = pane?.validateExternalDrop(sender) ?? []
-        pane?.updateDropHint(pane?.dropDestination(atWindowPoint: sender.draggingLocation))
-        return op
+        // 目标高亮交给窗格的轮询：拖拽过程中各视图的 entered/exited 并不可靠
+        // （同一个视图自己拖自己时 AppKit 既不发落点回调，也会发假的 draggingExited）
+        pane?.beginDropTracking()
+        return pane?.validateExternalDrop(sender) ?? []
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        let op = pane?.validateExternalDrop(sender) ?? []
-        pane?.updateDropHint(pane?.dropDestination(atWindowPoint: sender.draggingLocation))
-        return op
-    }
-
-    override func draggingExited(_ sender: NSDraggingInfo?) {
-        super.draggingExited(sender)
-        pane?.updateDropHint(nil)
+        return pane?.validateExternalDrop(sender) ?? []
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         guard let pane else { return false }
-        pane.updateDropHint(nil)
+        pane.clearDropTarget()
         // 落在文件夹上就放进该文件夹，否则落到当前目录
         let destination = pane.dropDestination(atWindowPoint: sender.draggingLocation)
         return pane.handleExternalDrop(sender, into: destination ?? pane.currentURL)
@@ -130,15 +124,17 @@ final class IconCollectionView: NSCollectionView {
     /// 注意：从本视图自己拖出的拖拽，松手时不会走到 performDragOperation（只会收到 draggingExited），
     /// 同窗格内拖进文件夹由 PaneViewController 在拖动结束时补做，见 draggingSession(_:endedAt:)。
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        pane?.validateExternalDrop(sender) ?? []
+        pane?.beginDropTracking()
+        return pane?.validateExternalDrop(sender) ?? []
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        pane?.validateExternalDrop(sender) ?? []
+        return pane?.validateExternalDrop(sender) ?? []
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         guard let pane else { return false }
+        pane.clearDropTarget()
         let point = convert(sender.draggingLocation, from: nil)
         if let indexPath = indexPathForItem(at: point),
            let url = pane.urlForDisplayedItem(at: indexPath.item),
@@ -231,6 +227,8 @@ final class PaneTableView: NSTableView {
     /// Windows 风格 Shift 连续多选的锚点（上一次普通点击的行）
     private var shiftAnchorRow: Int?
 
+    weak var pane: PaneViewController?
+
     /// 第一次点击就选中行：后台窗口收到鼠标按下时直接处理，不再被 AppKit 当作“仅激活窗口”吞掉
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -250,6 +248,16 @@ final class PaneTableView: NSTableView {
 
     /// 目录/排序变化时重置 Shift 锚点
     func resetShiftAnchor() { shiftAnchorRow = nil }
+
+    /// 拖到文件夹行上时点亮整行，并让状态栏提示去向；离开 / 松手后复原
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        pane?.beginDropTracking()
+        return super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        return super.draggingUpdated(sender)
+    }
 
     override func mouseDown(with event: NSEvent) {
         onActivate?()
@@ -638,6 +646,11 @@ final class IconCollectionViewItem: NSCollectionViewItem {
         didSet { updateHighlight() }
     }
 
+    /// 拖拽悬停在本格（文件夹）上：按「被选中」的样子亮起来，松手后恢复
+    var isDropTarget = false {
+        didSet { if isDropTarget != oldValue { updateHighlight() } }
+    }
+
     func configure(with item: FileItem, paneIndex: Int, cellWidth: CGFloat, iconSize: CGFloat) {
         self.paneIndex = paneIndex
         let textSize = AppSettings.iconTextSize(for: paneIndex)
@@ -667,7 +680,7 @@ final class IconCollectionViewItem: NSCollectionViewItem {
 
     private func updateHighlight() {
         guard isViewLoaded else { return }
-        if isSelected {
+        if isSelected || isDropTarget {
             // 参考 Finder：图标块用中性灰圆角高亮，底边与蓝色文件名标签对齐
             selectionBackgroundView.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.10).cgColor
             // 文件名使用蓝色圆角标签 + 白字
@@ -678,6 +691,43 @@ final class IconCollectionViewItem: NSCollectionViewItem {
             nameLabel.layer?.backgroundColor = NSColor.clear.cgColor
             nameLabel.textColor = .labelColor
         }
+    }
+}
+
+/// 列表行：拖拽悬停在本行（文件夹）上时整行按「被选中」的样子亮起来，松手后恢复。
+/// 直接用主题强调色铺底 + 白字，和系统选中态一致；不改选中集合，拖动不会打乱用户的选择。
+private final class FileRowView: NSTableRowView {
+    var isDropTarget = false {
+        didSet { if isDropTarget != oldValue { applyDropAppearance() } }
+    }
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        super.drawBackground(in: dirtyRect)
+        guard isDropTarget else { return }
+        NSColor.controlAccentColor.setFill()
+        bounds.fill()
+    }
+
+    /// 行视图被复用时要先复原文字颜色，否则下一行的文字会一直是白的
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        isDropTarget = false
+        applyDropAppearance()
+    }
+
+    private func applyDropAppearance() {
+        let color: NSColor = isDropTarget ? .white : .labelColor
+        for field in textFields(in: self) { field.textColor = color }
+        needsDisplay = true
+    }
+
+    private func textFields(in view: NSView) -> [NSTextField] {
+        var result: [NSTextField] = []
+        for subview in view.subviews {
+            if let field = subview as? NSTextField { result.append(field) }
+            result.append(contentsOf: textFields(in: subview))
+        }
+        return result
     }
 }
 
@@ -1062,6 +1112,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             object: tableView
         )
         tableView.registerForDraggedTypes([.fileURL])
+        tableView.pane = self
         tableView.setDraggingSourceOperationMask([.move, .copy], forLocal: true)
         tableView.setDraggingSourceOperationMask(.copy, forLocal: false)
 
@@ -2742,7 +2793,13 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int, dropOperation: NSTableView.DropOperation) -> Bool {
+        endDropTracking()
         return performDrop(info: info, row: row)
+    }
+
+    /// 列表行用自定义行视图：拖到文件夹行上时整行按选中样式亮起来
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        FileRowView()
     }
 
     /// 整个窗格级别的拖放校验（用于容器视图接收非表格区域的拖放）
@@ -2764,24 +2821,103 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     /// 拖放时鼠标所在位置对应的目标文件夹：落在文件夹图格（图标视图）或文件夹行（列表视图）上就返回它。
     /// 图标视图的落点由 PaneContainerView 统一处理，这条路径是它的核心判断。
     func dropDestination(atWindowPoint point: NSPoint) -> URL? {
+        guard let index = dropTargetIndex(atWindowPoint: point) else { return nil }
+        return displayedItems[index].url
+    }
+
+    /// 拖动位置对应的文件夹图格 / 行号；不是文件夹时返回 nil
+    private func dropTargetIndex(atWindowPoint point: NSPoint) -> Int? {
         switch viewMode {
         case .icon:
             let local = collectionView.convert(point, from: nil)
             guard let indexPath = collectionView.indexPathForItem(at: local),
-                  indexPath.item < displayedItems.count else { return nil }
-            let item = displayedItems[indexPath.item]
-            return item.isDirectory ? item.url : nil
+                  indexPath.item < displayedItems.count,
+                  displayedItems[indexPath.item].isDirectory else { return nil }
+            return indexPath.item
         case .list:
             let local = tableView.convert(point, from: nil)
             let row = tableView.row(at: local)
-            guard row >= 0, row < displayedItems.count else { return nil }
-            let item = displayedItems[row]
-            return item.isDirectory ? item.url : nil
+            guard row >= 0, row < displayedItems.count, displayedItems[row].isDirectory else { return nil }
+            return row
+        }
+    }
+
+    /// 拖动经过时点亮目标文件夹（与「被选中」同样的蓝色），并更新状态栏提示；
+    /// 传 nil 表示离开 / 松手，全部恢复
+    func updateDropTarget(atWindowPoint point: NSPoint?) {
+        let index = point.flatMap { dropTargetIndex(atWindowPoint: $0) }
+        setDropTarget(index: index)
+        updateDropHint(index.map { displayedItems[$0].url })
+    }
+
+    /// 拖动开始时启动轮询：各视图的 draggingEntered/Exited 在自拖场景不可靠，
+    /// 直接按鼠标位置算目标更准（停留不动时高亮也不会丢，离开窗格立即熄灭）
+    func beginDropTracking() {
+        guard dropTrackingTimer == nil else { return }
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            self?.refreshDropTargetFromMouse()
+        }
+        // 拖动时 RunLoop 处于 eventTracking 模式，必须用 common 模式才跑得起来
+        RunLoop.main.add(timer, forMode: .common)
+        dropTrackingTimer = timer
+        refreshDropTargetFromMouse()
+    }
+
+    /// 松手、取消或离开窗格后收尾
+    func endDropTracking() {
+        dropTrackingTimer?.invalidate()
+        dropTrackingTimer = nil
+        clearDropTarget()
+    }
+
+    private func refreshDropTargetFromMouse() {
+        // 鼠标键松开就说明拖拽结束了（在别的地方松手也一样）
+        guard NSEvent.pressedMouseButtons != 0 else { endDropTracking(); return }
+        guard let window = view.window, window.isVisible else { clearDropTarget(); return }
+        let inWindow = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        guard view.bounds.contains(view.convert(inWindow, from: nil)) else {
+            // 拖到别的窗格 / 别的程序上：本窗格不再显示高亮
+            clearDropTarget()
+            return
+        }
+        updateDropTarget(atWindowPoint: inWindow)
+    }
+
+    /// 结束或离开拖放：取消目标文件夹的点亮
+    func clearDropTarget() {
+        setDropTarget(index: nil)
+        updateDropHint(nil)
+    }
+
+    /// 把目标文件夹的图格 / 行画成选中样式；先前那个同时复原
+    private func setDropTarget(index: Int?) {
+        guard index != highlightedDropIndex else { return }
+        let previous = highlightedDropIndex
+        highlightedDropIndex = index
+        // 目标行可能已经滚出可视区，取不到视图时下次滚动会重建，这里忽略即可
+        switch viewMode {
+        case .icon:
+            for candidate in [previous, index] {
+                guard let candidate, candidate < displayedItems.count,
+                      let item = collectionView.item(at: IndexPath(item: candidate, section: 0)) as? IconCollectionViewItem
+                else { continue }
+                item.isDropTarget = (candidate == index)
+            }
+        case .list:
+            for candidate in [previous, index] {
+                guard let candidate else { continue }
+                let view = tableView.rowView(atRow: candidate, makeIfNecessary: false)
+                (view as? FileRowView)?.isDropTarget = (candidate == index)
+            }
         }
     }
 
     /// 拖到文件夹上时在状态栏提示松手去向，其余位置恢复默认状态文字
     private var dropHintURL: URL?
+    /// 当前被点亮的拖放目标（图标视图的图格索引 / 列表视图的行号）
+    private var highlightedDropIndex: Int?
+    /// 拖动过程中按 0.1s 轮询鼠标位置，用于点亮目标文件夹
+    private var dropTrackingTimer: Timer?
     func updateDropHint(_ url: URL?) {
         guard dropHintURL != url else { return }
         dropHintURL = url
@@ -2914,6 +3050,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession,
                         willBeginAt screenPoint: NSPoint, forItemsAt indexPaths: Set<IndexPath>) {
         draggingURLs = indexPaths.compactMap { $0.item < displayedItems.count ? displayedItems[$0.item].url : nil }
+        beginDropTracking()
     }
 
     func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession,
@@ -2924,6 +3061,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession,
                    willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
         draggingURLs = rowIndexes.compactMap { $0 < displayedItems.count ? displayedItems[$0].url : nil }
+        beginDropTracking()
     }
 
     func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession,
@@ -2935,7 +3073,10 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     /// AppKit 松手不会派发落点回调（只发 draggingExited），操作类型为空。
     /// 这里在拖动结束时判断松手点是否落在本窗格的文件夹上，是就自己完成移动。
     private func completeDropInsidePane(atScreenPoint screenPoint: NSPoint, operation: NSDragOperation, in view: NSView) {
-        defer { draggingURLs = [] }
+        defer {
+            draggingURLs = []
+            endDropTracking()
+        }
         // 按 Esc 取消时也会带着空操作结束，此时鼠标键还按着，不能当成“落在文件夹上”
         guard operation.isEmpty, !draggingURLs.isEmpty, NSEvent.pressedMouseButtons == 0 else { return }
         guard let window = view.window else { return }
@@ -2970,6 +3111,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     func collectionView(_ collectionView: NSCollectionView, acceptDrop draggingInfo: NSDraggingInfo, indexPath: IndexPath, dropOperation: NSCollectionView.DropOperation) -> Bool {
+        endDropTracking()
         let urls = (draggingInfo.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL]) ?? []
         guard !urls.isEmpty else { return false }
         var destination = currentURL
