@@ -304,6 +304,7 @@ enum Localization {
         "恢复默认目录": "Reset to Default",
         "成功 # 个，失败 # 个。\n#": "# successes and # failures.",
         "截图": "Screenshot",
+        "截图保存目录": "Screenshot directory",
         "截图会保存到这里": "Screenshots will be saved here",
         "截图失败": "Screenshot failed",
         "截图已保存：#": "Screenshot saved: #",

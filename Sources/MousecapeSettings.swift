@@ -344,7 +344,7 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
         let titleFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
 
         // 状态卡片
-        addSubview(SettingCardView(frame: NSRect(x: 16, y: 388, width: 528, height: 116)))
+        addSubview(SettingCardView(frame: NSRect(x: 8, y: 388, width: 528, height: 116)))
         addSubview(label(L("鼠标光标"), frame: NSRect(x: 34, y: 478, width: 76, height: 20),
                         alignment: .right, font: titleFont))
         statusLabel = label("", frame: NSRect(x: 118, y: 478, width: 400, height: 20),
@@ -367,7 +367,7 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
         addSubview(openDir)
 
         // 主题列表卡片
-        addSubview(SettingCardView(frame: NSRect(x: 16, y: 172, width: 528, height: 200)))
+        addSubview(SettingCardView(frame: NSRect(x: 8, y: 172, width: 528, height: 200)))
         let scroll = NSScrollView(frame: NSRect(x: 28, y: 188, width: 504, height: 168))
         scroll.documentView = tableView
         scroll.hasVerticalScroller = true
@@ -408,7 +408,7 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
         addSubview(refresh)
 
         // 选项卡片
-        addSubview(SettingCardView(frame: NSRect(x: 16, y: 16, width: 528, height: 112)))
+        addSubview(SettingCardView(frame: NSRect(x: 8, y: 16, width: 528, height: 112)))
         let autoApply = NSButton(checkboxWithTitle: L("启动时自动应用上次主题"), target: self, action: #selector(toggleAutoApply(_:)))
         autoApply.frame = NSRect(x: 32, y: 94, width: 250, height: 20)
         autoApply.state = AppSettings.mousecapeAutoApply ? .on : .off

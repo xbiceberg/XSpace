@@ -1173,8 +1173,9 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         let fixed = modified.width + (showKind ? kind.width : 0) + (showSize ? size.width : 0)
         // 预留垂直滚动条宽度，避免最大化后最右侧的“大小”列被裁掉；
         // 最大化（四列）布局下再把“名称”列累计收窄 37pt（5 + 7 + 10 + 15）。
+        // 所有布局统一再收窄 15pt，让名称列右端与后面的列留出一点间距。
         let maximizedNameReduction: CGFloat = showSize ? 37 : 0
-        name.width = max(220, width - fixed - 16 - maximizedNameReduction)
+        name.width = max(220, width - fixed - 16 - 15 - maximizedNameReduction)
         isApplyingColumnLayout = false
 
         tableView.enumerateAvailableRowViews { rowView, _ in

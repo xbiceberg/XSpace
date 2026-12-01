@@ -310,7 +310,7 @@ final class IconSettingsView: NSView {
         scrollView.documentView = grid
         addSubview(scrollView)
 
-        let card = SettingCardView(frame: NSRect(x: 16, y: 14, width: 528, height: 74))
+        let card = SettingCardView(frame: NSRect(x: 8, y: 14, width: 528, height: 74))
         addSubview(card)
         let hint = NSTextField(labelWithString: L("自定义图标会立即在 XSpace 中显示；系统范围需要点下面的按钮写入文件图标。"))
         hint.frame = NSRect(x: 34, y: 62, width: 492, height: 18)
