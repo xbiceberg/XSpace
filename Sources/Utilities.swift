@@ -1509,15 +1509,23 @@ enum WallpaperRenderer {
             baseCache.setObject(original, forKey: key)
             return original
         }
+        // 模糊前先把左右/上下边缘的像素向外延展：CIGaussianBlur 会把透明区域混进边缘，
+        // 而且输出的 extent 会比原图大一圈（radius×3）。直接用输出会让整张图偏移并在
+        // 右侧留下一条半透明/全透明的黑边（壁纸“错位”）。clamp + crop 后尺寸与不透明度
+        // 都和原图一致，填充/拉伸到窗口时四边都能铺满。
+        let clamped = ciImage.applyingFilter("CIAffineClamp", parameters: [
+            kCIInputTransformKey: CGAffineTransform.identity
+        ])
         let filter = CIFilter(name: "CIGaussianBlur")
-        filter?.setValue(ciImage, forKey: kCIInputImageKey)
+        filter?.setValue(clamped, forKey: kCIInputImageKey)
         filter?.setValue(CGFloat(blur) / 10.0, forKey: kCIInputRadiusKey)
-        guard let output = filter?.outputImage else {
+        guard let blurred = filter?.outputImage else {
             baseCache.setObject(original, forKey: key)
             return original
         }
+        let output = blurred.cropped(to: ciImage.extent)
         let rep = NSCIImageRep(ciImage: output)
-        let image = NSImage(size: rep.size)
+        let image = NSImage(size: ciImage.extent.size)
         image.addRepresentation(rep)
         baseCache.setObject(image, forKey: key)
         return image
