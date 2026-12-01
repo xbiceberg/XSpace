@@ -455,18 +455,51 @@ final class IconGridLayout: NSCollectionViewLayout {
     }
 }
 
+/// 复用同一个 cell 做文字测量：NSTextFieldCell 的排版结果与真正绘制时的折行完全一致，
+/// 而 boundingRect 不会扣掉 cell 自己左右各 2pt 的绘制内边距，
+/// 按 bounds 宽度量出来的行数会比实际少一行，最后一行就被裁掉。
+private let iconNameMeasureCell: NSTextFieldCell = {
+    let cell = NSTextFieldCell()
+    cell.wraps = true
+    cell.isScrollable = false
+    cell.lineBreakMode = .byWordWrapping
+    return cell
+}()
+
+/// 文件名在图标视图里单行占的高度（由 cell 实测，12pt 系统字体是 15pt）
+private var iconMeasureLineHeights: [CGFloat: CGFloat] = [:]
+
+/// NSTextField 画多行文字时上下各留 2pt：按行高算出的高度要再加 4pt，
+/// 否则最后一行会被裁掉（45pt 高的框只画得出两行 15pt 的字）。
+private let iconNameVerticalPadding: CGFloat = 4
+
+private func iconNameLineHeight(_ font: NSFont) -> CGFloat {
+    if let cached = iconMeasureLineHeights[font.pointSize] { return cached }
+    iconNameMeasureCell.font = font
+    iconNameMeasureCell.stringValue = "A"
+    let height = iconNameMeasureCell
+        .cellSize(forBounds: NSRect(x: 0, y: 0, width: 1000, height: 1000)).height
+    let value = max(1, ceil(height))
+    iconMeasureLineHeights[font.pointSize] = value
+    return value
+}
+
 /// 计算文件名在给定宽度下需要几行：短名字只占一行，长名字最多四行。
-/// width 传标签实际能用的宽度；留 2pt 余量，避免只差零点几点的名字
-/// 被硬折成「IA- / STP.mmap」这种难看的两行（单行时按裁剪处理，看不出差别）。
-private func iconNameLineCount(_ name: String, width: CGFloat, font: NSFont) -> Int {
-    let style = NSMutableParagraphStyle()
-    style.lineBreakMode = .byWordWrapping
-    let rect = (name as NSString).boundingRect(
-        with: NSSize(width: max(1, width + 2), height: .greatestFiniteMagnitude),
-        options: [.usesLineFragmentOrigin, .usesFontLeading],
-        attributes: [.font: font, .paragraphStyle: style], context: nil)
-    let lineHeight = ceil(font.pointSize * 1.32)
-    return min(4, max(1, Int(ceil(rect.height / lineHeight))))
+/// labelWidth 传标签的实际宽度（格子宽度减去左右内边距），
+/// 内部再扣掉 cell 的绘制内边距后测量，保证与绘制时的折行点一模一样。
+private func iconNameLineCount(_ name: String, labelWidth: CGFloat, font: NSFont) -> Int {
+    iconNameMeasureCell.font = font
+    iconNameMeasureCell.stringValue = name
+    let textWidth = max(8, labelWidth - 4)
+    let height = iconNameMeasureCell
+        .cellSize(forBounds: NSRect(x: 0, y: 0, width: textWidth, height: 10000)).height
+    let lines = Int((height / iconNameLineHeight(font)).rounded())
+    return min(4, max(1, lines))
+}
+
+/// 格子宽度 → 文件名标签宽度：标签左右各留 labelSideInset，避免文字贴到相邻格子
+private func iconLabelWidth(cellWidth: CGFloat) -> CGFloat {
+    max(20, cellWidth - IconCollectionViewItem.labelSideInset * 2)
 }
 
 /// 重命名框的高度：用 TextKit 按编辑框真实可用宽度排版，算出文字需要多高。
@@ -501,21 +534,20 @@ final class IconCollectionViewItem: NSCollectionViewItem {
     private let selectionBackgroundView = IconPassthroughView()
     private let iconImageView = IconPassthroughImageView()
     private let nameLabel = IconPassthroughTextField(labelWithString: "")
-    private var iconSizeConstraint: NSLayoutConstraint!
-    /// 文件名区域高度随名字长度在 1~4 行之间变化
-    private var nameHeightConstraint: NSLayoutConstraint!
     private var paneIndex: Int = 0
+    /// 当前文件名 / 图标大小 / 字号：布局时据此重新计算行数与各子视图坐标
+    private var currentName: String = ""
+    private var currentIconSize: CGFloat = 64
+    private var currentFontSize: CGFloat = 12
 
     override func loadView() {
         view = tileView
 
         selectionBackgroundView.wantsLayer = true
         selectionBackgroundView.layer?.cornerRadius = 6
-        selectionBackgroundView.translatesAutoresizingMaskIntoConstraints = false
 
         iconImageView.imageScaling = .scaleProportionallyUpOrDown
-        iconImageView.translatesAutoresizingMaskIntoConstraints = false
-        nameLabel.font = NSFont.systemFont(ofSize: AppSettings.textSize(for: paneIndex))
+        nameLabel.font = NSFont.systemFont(ofSize: AppSettings.iconTextSize(for: paneIndex))
         nameLabel.alignment = .center
         // 短名字只占一行，长名字最多四行，按字符折行
         nameLabel.lineBreakMode = .byWordWrapping
@@ -527,29 +559,65 @@ final class IconCollectionViewItem: NSCollectionViewItem {
         nameLabel.layer?.cornerRadius = 4
         nameLabel.layer?.masksToBounds = true
         nameLabel.drawsBackground = false
-        nameLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        tileView.addSubview(selectionBackgroundView)
-        tileView.addSubview(iconImageView)
-        tileView.addSubview(nameLabel)
-        iconSizeConstraint = iconImageView.widthAnchor.constraint(equalToConstant: AppSettings.iconSize(for: paneIndex))
-        nameHeightConstraint = nameLabel.heightAnchor.constraint(equalToConstant: 0)
-        NSLayoutConstraint.activate([
-            iconImageView.topAnchor.constraint(equalTo: tileView.topAnchor, constant: Self.iconTopInset),
-            iconImageView.centerXAnchor.constraint(equalTo: tileView.centerXAnchor),
-            iconSizeConstraint,
-            iconImageView.heightAnchor.constraint(equalTo: iconImageView.widthAnchor),
-            nameLabel.topAnchor.constraint(equalTo: iconImageView.bottomAnchor, constant: Self.iconLabelGap),
-            nameLabel.leadingAnchor.constraint(equalTo: tileView.leadingAnchor, constant: Self.labelSideInset),
-            nameLabel.trailingAnchor.constraint(equalTo: tileView.trailingAnchor, constant: -Self.labelSideInset),
-            nameHeightConstraint,
-            // 灰底只包住图标与文件名；同行有长名字时不再向下多出一截空白。
-            // 左右各留 1pt：相邻格子的间距 + 2pt 就是两个灰底之间的实际距离。
-            selectionBackgroundView.topAnchor.constraint(equalTo: tileView.topAnchor, constant: 2),
-            selectionBackgroundView.leadingAnchor.constraint(equalTo: tileView.leadingAnchor, constant: 1),
-            selectionBackgroundView.trailingAnchor.constraint(equalTo: tileView.trailingAnchor, constant: -1),
-            selectionBackgroundView.bottomAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 2)
-        ])
+        // 子视图一律手摆坐标：文件名标签的宽度必须和测量折行时用的宽度完全一致，
+        // 交给 Auto Layout 时标签实际宽度会比约束值宽出几 pt，量出来的行数就少一行。
+        for subview in [selectionBackgroundView, iconImageView, nameLabel] as [NSView] {
+            subview.translatesAutoresizingMaskIntoConstraints = true
+            tileView.addSubview(subview)
+        }
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        layoutTileSubviews()
+    }
+
+    /// 按格子当前尺寸摆放图标、文件名与选中灰底。
+    /// 行数在这里重新计算：格子宽度一变（缩放图标、拖窄窗格、列数变化），
+    /// 同一个名字需要的行数就跟着变，沿用旧行数会少画一行。
+    private func layoutTileSubviews() {
+        let bounds = view.bounds
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        let font = NSFont.systemFont(ofSize: currentFontSize)
+        let lineHeight = iconNameLineHeight(font)
+        let icon = currentIconSize
+        let labelWidth = max(20, bounds.width - Self.labelSideInset * 2)
+        let labelTop = Self.iconTopInset + icon + Self.iconLabelGap
+        let availableHeight = bounds.height - labelTop - 1
+        // 行数以格子高度能装下的为上限，宁可末尾省略也不要压到下一行图标上
+        let needed = iconNameLineCount(currentName, labelWidth: labelWidth, font: font)
+        let capacity = max(1, Int(((availableHeight - iconNameVerticalPadding) / lineHeight).rounded(.down)))
+        let lines = min(needed, capacity)
+        applyLineSettings(lines: lines)
+
+        let labelHeight = lineHeight * CGFloat(lines) + iconNameVerticalPadding
+        let iconFrame = NSRect(x: (bounds.width - icon) / 2,
+                               y: bounds.height - Self.iconTopInset - icon,
+                               width: icon, height: icon)
+        // 格子是非翻转坐标：文件名在图标下方
+        let labelFrame = NSRect(x: (bounds.width - labelWidth) / 2,
+                                y: iconFrame.minY - Self.iconLabelGap - labelHeight,
+                                width: labelWidth, height: labelHeight)
+        if iconImageView.frame != iconFrame { iconImageView.frame = iconFrame }
+        if nameLabel.frame != labelFrame { nameLabel.frame = labelFrame }
+        // 灰底只包住图标与文件名，左右各留 1pt：相邻格子的间距 + 2pt 就是两个灰底之间的距离
+        let backgroundFrame = NSRect(x: 1, y: labelFrame.minY - 2,
+                                     width: max(0, bounds.width - 2),
+                                     height: bounds.height - 2 - (labelFrame.minY - 2))
+        if selectionBackgroundView.frame != backgroundFrame { selectionBackgroundView.frame = backgroundFrame }
+    }
+
+    private func applyLineSettings(lines: Int) {
+        if nameLabel.maximumNumberOfLines != lines {
+            nameLabel.maximumNumberOfLines = lines
+        }
+        // 单行时用裁剪而不是折行：名字只超出零点几点时不能折成两行；
+        // 四行仍放不下时按末尾省略显示，至少让用户看出还有内容。
+        let mode: NSLineBreakMode = lines >= 4 ? .byTruncatingTail : (lines == 1 ? .byClipping : .byWordWrapping)
+        if nameLabel.lineBreakMode != mode { nameLabel.lineBreakMode = mode }
+        let wraps = lines > 1
+        if nameLabel.cell?.wraps != wraps { nameLabel.cell?.wraps = wraps }
     }
 
     override var isSelected: Bool {
@@ -558,21 +626,16 @@ final class IconCollectionViewItem: NSCollectionViewItem {
 
     func configure(with item: FileItem, paneIndex: Int, cellWidth: CGFloat, iconSize: CGFloat) {
         self.paneIndex = paneIndex
-        iconSizeConstraint.constant = iconSize
-        let textSize = AppSettings.textSize(for: paneIndex)
+        let textSize = AppSettings.iconTextSize(for: paneIndex)
         let font = NSFont.systemFont(ofSize: textSize)
         nameLabel.font = font
-        // 每个文件按自己的名字长度占 1~4 行，格子高度由布局同步
-        let lines = iconNameLineCount(item.displayName,
-                                      width: max(20, cellWidth),
-                                      font: font)
-        nameLabel.maximumNumberOfLines = lines
-        // 单行时用裁剪而不是折行：名字只超出零点几点时不能折成两行
-        nameLabel.lineBreakMode = lines == 1 ? .byClipping : .byWordWrapping
-        nameLabel.cell?.wraps = lines > 1
-        nameHeightConstraint.constant = ceil(textSize * 1.32) * CGFloat(lines)
         iconImageView.image = item.thumbnail ?? item.icon
         nameLabel.stringValue = item.displayName
+        // 行数不在这里定：格子宽度可能还会变（列数重排），统一在布局时按实际宽度重算
+        currentName = item.displayName
+        currentIconSize = iconSize
+        currentFontSize = textSize
+        view.needsLayout = true
         updateHighlight()
     }
 
@@ -1086,9 +1149,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     /// 所以名字短的那几行图标会更紧凑。
     private func iconCellSize(lines: Int = 1) -> NSSize {
         let iconSize = currentIconSize
-        let textSize = AppSettings.textSize(for: index)
-        let lineHeight = ceil(textSize * 1.32)
-        let cellHeight = 4 + iconSize + 4 + lineHeight * CGFloat(lines) + 6
+        let lineHeight = iconNameLineHeight(NSFont.systemFont(ofSize: AppSettings.iconTextSize(for: index)))
+        let cellHeight = 4 + iconSize + 4 + (lineHeight * CGFloat(lines) + iconNameVerticalPadding) + 6
         return NSSize(width: iconCellWidth(iconSize: iconSize), height: cellHeight)
     }
 
@@ -1111,11 +1173,11 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             ?? iconGridColumnCount()
         let rowStart = item - item % columns
         let rowEnd = min(rowStart + columns, displayedItems.count)
-        let font = NSFont.systemFont(ofSize: AppSettings.textSize(for: index))
-        let textWidth = max(20, cellWidth)
+        let font = NSFont.systemFont(ofSize: AppSettings.iconTextSize(for: index))
+        let labelWidth = iconLabelWidth(cellWidth: cellWidth)
         var lines = 1
         for i in rowStart..<rowEnd {
-            lines = max(lines, iconNameLineCount(displayedItems[i].displayName, width: textWidth, font: font))
+            lines = max(lines, iconNameLineCount(displayedItems[i].displayName, labelWidth: labelWidth, font: font))
         }
         return lines
     }
@@ -1961,7 +2023,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             return nil
         }
         let cell = attributes.frame
-        let font = NSFont.systemFont(ofSize: AppSettings.textSize(for: index))
+        let font = NSFont.systemFont(ofSize: AppSettings.iconTextSize(for: index))
         let name = text ?? displayedItems[itemIndex].displayName
         // NSCollectionView 使用翻转坐标：格子顶部 + 图标上内边距 + 图标高度 + 图标与名字间距
         let labelTop = cell.minY + IconCollectionViewItem.iconTopInset + currentIconSize
@@ -2053,9 +2115,20 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     private func performRename(_ url: URL, to newName: String) {
         var name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { statusLabel.stringValue = statusText(); return }
-        // 应用程序包重命名时自动保留 .app 扩展名
-        let isApp = url.pathExtension.lowercased() == "app"
-        if isApp && (name as NSString).pathExtension.lowercased() != "app" { name += ".app" }
+        // 扩展名在界面上被隐藏时，输入框里只有主干名字，提交时要把原后缀补回来，
+        // 否则「IA-STP」会被保存成没有后缀的文件（.app 与 .mmap 都属于这种情况）
+        let originalExtension = url.pathExtension
+        let isApp = originalExtension.lowercased() == "app"
+        let hidesExtension = isApp
+            || (!originalExtension.isEmpty && AppSettings.hideKnownExtensions
+                && (FileIconResolver.hasRule(for: originalExtension)
+                    || FileIconCatalog.hidesExtension(originalExtension)))
+        if isApp {
+            if (name as NSString).pathExtension.lowercased() != "app" { name += ".app" }
+        } else if hidesExtension, !originalExtension.isEmpty,
+                  (name as NSString).pathExtension.isEmpty {
+            name += "." + originalExtension
+        }
         guard name != url.lastPathComponent else { statusLabel.stringValue = statusText(); return }
         let destination = url.deletingLastPathComponent().appendingPathComponent(name)
         guard !FileManager.default.fileExists(atPath: destination.path) else {
@@ -2805,6 +2878,11 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     func collectionView(_ collectionView: NSCollectionView, layout collectionViewLayout: NSCollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> NSSize {
         guard indexPath.item < displayedItems.count else { return iconCellSize() }
+        // 直接沿用布局算好的格子尺寸：高度按行内最长文件名定，
+        // 自己再算一遍（用另一份宽度）会和实际排布差出一行，文件名就被裁掉。
+        if let frame = collectionViewLayout.layoutAttributesForItem(at: indexPath)?.frame, frame.height > 0 {
+            return frame.size
+        }
         return iconCellSize(lines: iconRowLineCount(forItemAt: indexPath.item,
                                                    cellWidth: effectiveIconCellWidth))
     }

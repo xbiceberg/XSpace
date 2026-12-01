@@ -504,6 +504,22 @@ enum AppSettings {
         defaults.set(values, forKey: textSizesKey)
     }
 
+    /// 图标视图里文件名实际使用的字号：图标变小后文字跟着小 1~2 号，
+    /// 图标放大时不跟着放大（仍是设置里的字号），避免大字挤满格子。
+    static func iconTextSize(for index: Int) -> CGFloat {
+        let base = textSize(for: index)
+        let icon = iconSize(for: index)
+        let drop: CGFloat
+        if icon < 48 {
+            drop = 2          // 最小档图标：文字小两号
+        } else if icon < defaultIconSize {
+            drop = 1          // 比默认图标小一点：文字小一号
+        } else {
+            drop = 0
+        }
+        return max(9, base - drop)
+    }
+
     /// 图标视图里“文件与文件之间”的间距（横向），默认 1.5pt（原 6pt 的四分之一）。
     /// 上下两行间距为横向的 1/3，默认 0.5pt（原 8pt 再减少四分之三）。
     static var fileSpacing: CGFloat {

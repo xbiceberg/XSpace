@@ -29,6 +29,18 @@ enum FileIconCatalog {
         "bmp", "doc", "docx", "dmg", "pdf", "ppt", "pptx", "txt", "xls", "xlsx"
     ]
 
+    /// 没有内置图标、但系统本身给了辨识度很高的图标，可以放心隐藏扩展名的类型
+    /// （例如 MindManager 的 .mmap）。加进来后文件名只显示「IA-STP」这样的主干。
+    static let systemIconExtensions: [String] = [
+        "mmap"
+    ]
+
+    /// 该扩展名是否可以隐藏（有内置/自定义图标，或有辨识度很高的系统图标）
+    static func hidesExtension(_ ext: String) -> Bool {
+        let key = ext.lowercased()
+        return systemIconExtensions.contains(key)
+    }
+
     /// 自定义分类中内置图标的数量，用于区分「还原」和「删除」操作
     static var builtinOtherCount: Int { otherExtensions.count }
 

@@ -34,10 +34,11 @@ struct FileItem: Identifiable, Hashable {
         // .app 虽然在系统里是目录（bundle），但在文件管理器中应作为“应用程序”而非文件夹处理
         let ext = url.pathExtension
         let isAppBundle = ext.lowercased() == "app"
-        // 隐藏常用后缀名：只隐藏已设置图标的类型（内置图标库 / 用户自定义规则）。
+        // 隐藏常用后缀名：只隐藏已设置图标的类型（内置图标库 / 用户自定义规则 / 系统图标够醒目）。
         // 没有图标的后缀仍显示，避免同名文件无法区分。
         let hidesExtension = isAppBundle
-            || (AppSettings.hideKnownExtensions && !ext.isEmpty && FileIconResolver.hasRule(for: ext))
+            || (AppSettings.hideKnownExtensions && !ext.isEmpty
+                && (FileIconResolver.hasRule(for: ext) || FileIconCatalog.hidesExtension(ext)))
         self.displayName = hidesExtension ? (self.name as NSString).deletingPathExtension : self.name
         self.isDirectory = isDir.boolValue && !isAppBundle
 
