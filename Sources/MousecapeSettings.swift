@@ -113,13 +113,93 @@ enum MousecapeThemes {
         return nil
     }
 
-    /// 统一的应用入口：VNC 兼容模式下只把 Normal 箭头压成首帧，其余光标保留动画。
-    static func apply(theme url: URL) -> Bool {
-        guard AppSettings.mousecapeVNCStatic else {
-            return MousecapeBridge.applyCape(atPath: url.path)
+    /// 读出主题并补齐 macOS 26 需要的兼容标识（ArrowS / IBeamS 等）。
+    /// macOS 26 起旧标识的注册会被系统“接受但忽略”，只有补齐后箭头、文本光标才会真正变化。
+    static func completedCape(at url: URL) -> [String: Any]? {
+        guard let raw = NSDictionary(contentsOf: url) as? [String: Any],
+              let cursors = raw["Cursors"] as? [String: Any] else { return nil }
+        var cape = raw
+        cape["Cursors"] = WindowsCursorConverter.completedCursors(cursors)
+        if AppSettings.mousecapeVNCStatic {
+            cape = staticCape(from: cape)
         }
-        guard let staticCape = staticCapeDictionary(from: url) else { return false }
-        return MousecapeBridge.applyCapeDictionary(staticCape as? [AnyHashable: Any] ?? [:])
+        return cape
+    }
+
+    /// 统一的应用入口。
+    ///
+    /// 应用前先把主题补齐（macOS 26 起系统真正读取的是 ArrowS / IBeamS 等新标识，
+    /// 缺少这些别名的主题会出现“应用后箭头、文本光标没变”），
+    /// VNC 兼容模式下再把 Normal 箭头压成首帧。
+    static func apply(theme url: URL) -> Bool {
+        guard let cape = completedCape(at: url) else { return false }
+        // 先备份系统原始光标，再注册（本进程注册完系统就再也读不到原图了）
+        backupSystemCursors()
+        let dictionary = cape as [AnyHashable: Any]
+        // 同一个标识在本次登录里只认第一次注册，之后同名注册会被系统静默忽略：
+        // 换主题必须走“完整应用”（先 reset 注销旧注册再注册新主题），
+        // 只有重新应用同一个主题才能用 reapply。
+        let target = (cape["Identifier"] as? String) ?? ""
+        let current = MousecapeBridge.appliedCapeIdentifier()
+        let fresh = current.isEmpty || (!target.isEmpty && current != target)
+        let ok: Bool
+        if fresh {
+            ok = MousecapeBridge.applyCapeDictionary(dictionary)
+        } else {
+            ok = MousecapeBridge.applyCapeDictionaryReapply(dictionary)
+        }
+        // 主光标（箭头 / 文本）在当前进程里改不动：macOS 26 只接受“普通应用进程”的注册，
+        // 且同进程内只认第一次。交给独立助手进程再应用一次，点“应用”后立刻全部生效。
+        if let temporary = writeTemporaryCape(cape) {
+            var helperArguments = [temporary.path, groupSpec]
+            if fresh { helperArguments.append("--fresh") }
+            launchApplyHelper(arguments: helperArguments)
+        }
+        return ok
+    }
+
+    /// 标准状态分组序列化给助手进程："a,b;c,d;…"
+    static var groupSpec: String {
+        WindowsCursorConverter.standardGroups
+            .map { $0.identifiers.joined(separator: ",") }
+            .joined(separator: ";")
+    }
+
+    /// 把补齐后的主题写到临时文件，供助手进程读取
+    private static func writeTemporaryCape(_ cape: [String: Any]) -> URL? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("XSpaceApplied.cape")
+        guard (cape as NSDictionary).write(to: url, atomically: true) else { return nil }
+        return url
+    }
+
+    /// 备份“系统原始光标”。
+    ///
+    /// 必须在本次登录的第一次注册之前执行：系统光标图像一旦被全局注册覆盖，
+    /// macOS 不再提供原始版本（NSCursor / CoreCursorCopyImages 读到的都是主题图），
+    /// 只有这份备份能把光标恢复回去。已备份过的标识会被跳过，重复调用无副作用。
+    static func backupSystemCursors() {
+        MousecapeBridge.backupCursors(WindowsCursorConverter.allStandardIdentifiers)
+    }
+
+    /// 恢复系统默认光标。
+    ///
+    /// 按“标准状态”恢复而不是逐个标识：macOS 26 真正使用的是 ArrowS / IBeamS 这类
+    /// 别名，它们既不在系统光标清单里、也没有各自独立的备份，
+    /// 必须用同组的备份把它们一起覆盖回去，否则箭头依旧是主题图案。
+    /// 当前进程不是“普通应用进程”，真正的注册交给助手完成。
+    static func restoreSystemCursors() {
+        MousecapeBridge.stopSessionMonitor()
+        launchApplyHelper(arguments: ["--reset", groupSpec])
+    }
+
+    /// 启动光标助手（普通应用进程）重新注册所有光标
+    static func launchApplyHelper(arguments: [String]) {
+        guard let helper = Bundle.main.resourceURL?.appendingPathComponent("CursorApply.app"),
+              FileManager.default.fileExists(atPath: helper.path) else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.arguments = arguments
+        configuration.activates = false
+        NSWorkspace.shared.openApplication(at: helper, configuration: configuration, completionHandler: nil)
     }
 
     /// Normal（默认箭头）在 macOS 上的标识及其等效别名。VNC 下只有它会被整张 sprite sheet 画出来。
@@ -131,9 +211,8 @@ enum MousecapeThemes {
     ]
 
     /// 只把 Normal 箭头裁成第一帧；其它动画光标原样保留。
-    private static func staticCapeDictionary(from url: URL) -> NSDictionary? {
-        guard let cape = NSMutableDictionary(contentsOf: url),
-              let cursors = cape["Cursors"] as? [String: Any] else { return nil }
+    private static func staticCape(from cape: [String: Any]) -> [String: Any] {
+        guard let cursors = cape["Cursors"] as? [String: Any] else { return cape }
         var staticCursors: [String: Any] = [:]
         for (identifier, value) in cursors {
             guard normalCursorIdentifiers.contains(identifier),
@@ -158,8 +237,9 @@ enum MousecapeThemes {
             cursor["Representations"] = [first]
             staticCursors[identifier] = cursor
         }
-        cape["Cursors"] = staticCursors
-        return cape
+        var result = cape
+        result["Cursors"] = staticCursors
+        return result
     }
 
     private static func firstFramePNG(from representation: Any, frameCount: Int) -> Data? {
@@ -196,7 +276,19 @@ enum MousecapeThemes {
         guard AppSettings.mousecapeAutoApply,
               let path = AppSettings.mousecapeThemePath,
               FileManager.default.fileExists(atPath: path) else { return }
-        MousecapeBridge.startSessionMonitor(withPath: path)
+        let url = URL(fileURLWithPath: path)
+        // 登录后第一次注册前先把系统原始光标存下来，否则之后再也读不到（恢复默认要用）
+        backupSystemCursors()
+        // 传补齐后的字典：会话监听在登录 / 唤醒 / 换屏时会重新应用，
+        // 直接读文件会再次丢掉 ArrowS / IBeamS 等兼容别名。
+        let cape = completedCape(at: url)
+        MousecapeBridge.startSessionMonitor(withCape: cape as? [AnyHashable: Any] ?? [:],
+                                           path: path)
+        // 登录 / 重启后箭头同样改不动（主进程不是普通应用进程），
+        // 启动时也让助手进程补一次，避免开机后必须手动点“应用”。
+        if let cape, let temporary = writeTemporaryCape(cape) {
+            launchApplyHelper(arguments: [temporary.path])
+        }
     }
 }
 
@@ -421,7 +513,8 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
             // 应用主题即视为希望长期固定：同时打开启动自动应用，避免重启后丢失。
             AppSettings.mousecapeAutoApply = true
             // 若会话监听已安装，刷新它记录的主题路径，保证后续系统重置时应用的是最新主题。
-            MousecapeBridge.startSessionMonitor(withPath: theme.url.path)
+            MousecapeBridge.startSessionMonitor(withCape: MousecapeThemes.completedCape(at: theme.url) as? [AnyHashable: Any] ?? [:],
+                                                path: theme.url.path)
             updateControls()
         } else {
             Dialog.alert(title: L("应用失败"), message: L("无法应用“\(theme.name)”，请确认该文件是有效的 .cape 主题。"))
@@ -429,7 +522,9 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
     }
 
     @objc private func resetCursors() {
-        MousecapeBridge.resetCursors()
+        // 先停监听再恢复：否则下一次重应用会立刻把主题改回来。
+        // 真正的注册（含 ArrowS 等别名）由助手进程按状态分组完成。
+        MousecapeThemes.restoreSystemCursors()
         AppSettings.mousecapeThemePath = nil
         updateControls()
     }

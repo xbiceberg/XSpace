@@ -19,6 +19,7 @@ static SCDynamicStoreRef  sStore = NULL;
 static CFRunLoopSourceRef sRunLoopSource = NULL;
 static BOOL               sInstalled = NO;
 static NSString *         sCapePath = nil;   // Swift 注册进来的真实主题路径（首选）
+static NSDictionary *     sCapeDict = nil;   // 已补齐兼容别名的主题字典（优先于路径）
 static int                sApplyToken = 0;   // 每次重应用递增，用于和旧回调隔离
 
 // 简单文件日志，便于排查“开机后光标未恢复”：
@@ -89,6 +90,14 @@ static NSString *appliedCapePathFromPreferences(void) {
 // 实际执行重新应用（reapply 模式：跳过 reset/backup，避免把系统留在默认光标的窗口期）。
 // 多次延迟覆盖 WindowServer 逐步就绪的过程；reapply 幂等，重复执行无副作用。
 static void reapplyNow(const char *reason) {
+    // 监听已停止（用户恢复系统光标）时不再重应用，避免把主题又改回去
+    if (!sInstalled) return;
+    if (sCapeDict) {
+        BOOL ok = applyCapeReapply(sCapeDict);
+        XSLog(@"%s: reapply dict(%@) -> %@", reason,
+              sCapeDict[MCCursorDictionaryCapeNameKey] ?: @"?", ok ? @"OK" : @"FAILED");
+        return;
+    }
     NSString *path = sCapePath;
     if (!path || ![[NSFileManager defaultManager] isReadableFileAtPath:path]) {
         path = appliedCapePathFromPreferences();
@@ -140,6 +149,14 @@ static void displayReconfigured(CGDirectDisplayID display,
     dispatch_async(dispatch_get_main_queue(), ^{
         scheduleReapply();
     });
+}
+
+void MCStartSessionMonitorWithCape(NSDictionary *cape, NSString *capePath) {
+    if (cape) {
+        [sCapeDict release];
+        sCapeDict = [cape copy];
+    }
+    MCStartSessionMonitorWithPath(capePath);
 }
 
 void MCStartSessionMonitorWithPath(NSString *capePath) {
@@ -219,7 +236,15 @@ void MCStartSessionMonitorWithPath(NSString *capePath) {
 }
 
 void MCStopSessionMonitor(void) {
-    if (!sInstalled) return;
+    // 先作废所有已排队的延迟重应用，否则停止后仍会被旧 token 改回主题
+    ++sApplyToken;
+    [sCapeDict release];
+    sCapeDict = nil;
+    if (!sInstalled) {
+        [sCapePath release];
+        sCapePath = nil;
+        return;
+    }
     CGDisplayRemoveReconfigurationCallback(displayReconfigured, NULL);
     CFRunLoopRemoveSource(CFRunLoopGetMain(), sRunLoopSource, kCFRunLoopDefaultMode);
     CFRunLoopSourceInvalidate(sRunLoopSource);

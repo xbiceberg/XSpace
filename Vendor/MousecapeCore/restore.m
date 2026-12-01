@@ -31,9 +31,20 @@ void restoreCursorForIdentifier(NSString *ident) {
     CGSRemoveRegisteredCursor(CGSMainConnectionID(), (char *)ident.UTF8String, false);
 }
 
+/// 某个标识的“系统原始光标”备份；没有备份（还没备份过）时返回 nil
+NSDictionary *MCBackupCapeForIdentifier(NSString *ident) {
+    if (!ident) return nil;
+    return capeWithIdentifier(backupStringForIdentifier(ident));
+}
+
+/// 用一个状态的光标图像覆盖某个标识（setGlobally，与主题应用一致）
+BOOL MCRegisterCapeForIdentifier(NSDictionary *cape, NSString *ident) {
+    if (!cape || !ident) return NO;
+    return applyCapeForIdentifier(cape, ident, YES);
+}
+
 void resetAllCursors() {
     MMLog("Restoring cursors...");
-    
     // Backup main cursors first
     NSUInteger i = 0;
     NSString *key = nil;

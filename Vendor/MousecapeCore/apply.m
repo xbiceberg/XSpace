@@ -128,9 +128,12 @@ static BOOL applyCapeInternal(NSDictionary *dictionary, BOOL isReapply) {
         NSString *name = dictionary[MCCursorDictionaryCapeNameKey];
         NSNumber *version = dictionary[MCCursorDictionaryCapeVersionKey];
 
+        // 备份“系统原始光标”必须发生在本次登录的第一次注册之前：
+        // 系统光标图像被全局覆盖后不再提供原始版本，只有备份能恢复。
+        // backupAllCursors 内部会跳过已备份的标识，重复调用无副作用。
+        backupAllCursors();
         if (!isReapply) {
             resetAllCursors();
-            backupAllCursors();
         }
 
         MMLog("Applying cape (%s): %s %.02f", isReapply ? "reapply" : "fresh",

@@ -54,17 +54,19 @@ final class CursorRemapWindowController: NSWindowController, NSTableViewDataSour
         scroll.drawsBackground = true
         content.addSubview(scroll)
 
-        tableView.frame = NSRect(x: 0, y: 0, width: 580, height: 388)
+        tableView.frame = NSRect(x: 0, y: 0, width: 564, height: 388)
         tableView.rowHeight = 30
         tableView.dataSource = self
         tableView.delegate = self
         tableView.target = self
         tableView.doubleAction = #selector(chooseCursorFile)
         tableView.style = .inset
-        for (index, title) in [L("光标状态"), L("当前图标"), L("帧数")].enumerated() {
+        // 两列：状态名 + 当前光标预览。窗口较窄，再加一列会被竖向滚动条挤掉，
+        // 帧数改放在预览图的提示里。
+        for (index, title) in [L("光标状态"), L("当前图标")].enumerated() {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("col\(index)"))
             column.title = title
-            column.width = [210, 310, 60][index]
+            column.width = [200, 340][index]
             tableView.addTableColumn(column)
         }
 
@@ -111,33 +113,23 @@ final class CursorRemapWindowController: NSWindowController, NSTableViewDataSour
             let imageView = NSImageView(frame: NSRect(x: 4, y: 3, width: 24, height: 24))
             // 优先显示替换后的文件；没有源文件的老主题直接画 .cape 里内嵌的首帧
             imageView.image = url.flatMap { previewImage(for: $0) }
-                ?? embeddedPreview(for: slot.identifier)
+                ?? embeddedPreview(for: slot)
             imageView.imageScaling = .scaleProportionallyUpOrDown
             imageView.imageFrameStyle = .none
             let filename = url?.lastPathComponent ?? L("未记录源文件")
-            imageView.toolTip = replacements[slot.identifier] == nil
+            let frames = slot.frameCount > 1 ? L("\(slot.frameCount) 帧") : ""
+            let base = replacements[slot.identifier] == nil
                 ? filename
                 : L("已替换为：\(filename)")
+            imageView.toolTip = frames.isEmpty ? base : "\(base) · \(frames)"
             cell.addSubview(imageView)
             cell.imageView = imageView
             return cell
         }
 
-        let field: NSTextField
-        if identifier == "col0" {
-            var name = WindowsCursorConverter.cursorDisplayName(for: slot.identifier)
-            if !slot.role.isEmpty, slot.role != name {
-                name = "\(name)（\(slot.role)）"
-            }
-            field = NSTextField(labelWithString: name)
-            field.frame = NSRect(x: 4, y: 7, width: 200, height: 17)
-            field.font = NSFont.systemFont(ofSize: 11, weight: .medium)
-        } else {
-            field = NSTextField(labelWithString: "\(slot.frameCount)")
-            field.frame = NSRect(x: 4, y: 7, width: 50, height: 17)
-            field.font = NSFont.systemFont(ofSize: 11)
-            field.textColor = .secondaryLabelColor
-        }
+        let field = NSTextField(labelWithString: L(slot.name))
+        field.frame = NSRect(x: 4, y: 7, width: 190, height: 17)
+        field.font = NSFont.systemFont(ofSize: 11, weight: .medium)
         field.lineBreakMode = .byTruncatingMiddle
         cell.addSubview(field)
         cell.textField = field
@@ -145,6 +137,17 @@ final class CursorRemapWindowController: NSWindowController, NSTableViewDataSour
     }
 
     /// 主题内嵌光标帧的预览（带缓存，列表刷新时不重复解码）
+    private func embeddedPreview(for slot: WindowsCursorConverter.CursorSlot) -> NSImage? {
+        // 兜底状态（如 候选）自身没有内嵌光标，取组内第一个有图的状态来画
+        for identifier in slot.identifiers {
+            if let image = embeddedPreview(for: identifier) { return image }
+        }
+        if let fallback = WindowsCursorConverter.fallbackSource(for: slot.identifier) {
+            return embeddedPreview(for: fallback)
+        }
+        return nil
+    }
+
     private func embeddedPreview(for identifier: String) -> NSImage? {
         if let cached = embeddedPreviewCache[identifier] { return cached }
         if embeddedPreviewMisses.contains(identifier) { return nil }
@@ -173,7 +176,7 @@ final class CursorRemapWindowController: NSWindowController, NSTableViewDataSour
         }
         let panel = NSOpenPanel()
         panel.title = L("选择新的光标文件")
-        panel.message = L("为“\(WindowsCursorConverter.cursorDisplayName(for: slots[tableView.selectedRow].identifier))”选择 .ani 或 .cur。")
+        panel.message = L("为“\(L(slots[tableView.selectedRow].name))”选择 .ani 或 .cur。")
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
@@ -183,14 +186,14 @@ final class CursorRemapWindowController: NSWindowController, NSTableViewDataSour
         guard panel.runModal() == .OK, let url = panel.urls.first else { return }
         let row = tableView.selectedRow
         replacements[slots[row].identifier] = url
-        tableView.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integersIn: 0..<3))
+        tableView.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integersIn: 0..<2))
     }
 
     @objc private func restoreOriginal() {
         guard tableView.selectedRow >= 0, slots.indices.contains(tableView.selectedRow) else { return }
         let row = tableView.selectedRow
         replacements.removeValue(forKey: slots[row].identifier)
-        tableView.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integersIn: 0..<3))
+        tableView.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integersIn: 0..<2))
     }
 
     @objc private func cancel() {

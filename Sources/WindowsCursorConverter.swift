@@ -17,12 +17,154 @@ enum WindowsCursorConverter {
         var skipped: Int = 0
     }
 
-    /// 主题里的一个光标状态（已把 macOS 等效标识归为一组）
+    /// 主题里的一个光标状态（一个标准状态可能对应多个 macOS 标识）
     struct CursorSlot: Equatable {
+        /// 组内第一个存在于主题里的标识，作为该状态的键
         let identifier: String
-        let role: String
+        /// 标准状态名（与系统“鼠标指针”面板一致）
+        let name: String
+        /// 组内全部 macOS 标识；替换时一起写入，避免只改主标识导致某些场景不生效
+        let identifiers: [String]
         let sourcePath: String?
         let frameCount: Int
+    }
+
+    /// 一个标准光标状态在 macOS 上对应的全部标识
+    struct CursorGroup {
+        let name: String
+        let identifiers: [String]
+    }
+
+    /// macOS 的“鼠标指针”面板把光标分成 15 类，这里按同样顺序、同样命名组织。
+    /// 顺序与名称即界面标准的展示顺序；不在表内的标识（如 Poof、Zoom、Camera 等
+    /// 系统专用光标）不展示，避免编辑器里出现一堆 com.apple.* 原始标识。
+    static let standardGroups: [CursorGroup] = [
+        CursorGroup(name: "正常选择", identifiers: [
+            "com.apple.coregraphics.Arrow",
+            "com.apple.coregraphics.ArrowCtx",
+            "com.apple.coregraphics.ArrowS",
+            "com.apple.cursor.24"
+        ]),
+        CursorGroup(name: "帮助选择", identifiers: [
+            "com.apple.cursor.40"
+        ]),
+        CursorGroup(name: "后台运行", identifiers: [
+            "com.apple.cursor.4"
+        ]),
+        CursorGroup(name: "忙碌", identifiers: [
+            "com.apple.coregraphics.Wait",
+            "com.apple.cursor.14",
+            "com.apple.cursor.15",
+            "com.apple.cursor.16"
+        ]),
+        CursorGroup(name: "精确选择", identifiers: [
+            "com.apple.cursor.7",
+            "com.apple.cursor.8",
+            "com.apple.cursor.20",
+            "com.apple.cursor.41"
+        ]),
+        CursorGroup(name: "文本选择", identifiers: [
+            "com.apple.coregraphics.IBeam",
+            "com.apple.coregraphics.IBeamS",
+            "com.apple.coregraphics.IBeamXOR",
+            "com.apple.cursor.26"
+        ]),
+        CursorGroup(name: "手写", identifiers: [
+            "com.apple.cursor.2",
+            "com.apple.cursor.13"
+        ]),
+        CursorGroup(name: "不可用", identifiers: [
+            "com.apple.cursor.3"
+        ]),
+        CursorGroup(name: "垂直调整大小", identifiers: [
+            "com.apple.cursor.23",
+            "com.apple.cursor.21",
+            "com.apple.cursor.22",
+            "com.apple.cursor.31",
+            "com.apple.cursor.32",
+            "com.apple.cursor.36"
+        ]),
+        CursorGroup(name: "水平调整大小", identifiers: [
+            "com.apple.cursor.19",
+            "com.apple.cursor.17",
+            "com.apple.cursor.18",
+            "com.apple.cursor.27",
+            "com.apple.cursor.28",
+            "com.apple.cursor.38"
+        ]),
+        CursorGroup(name: "沿对角线调整大小 ↖↘", identifiers: [
+            "com.apple.cursor.34",
+            "com.apple.cursor.33",
+            "com.apple.cursor.35"
+        ]),
+        CursorGroup(name: "沿对角线调整大小 ↗↙", identifiers: [
+            "com.apple.cursor.30",
+            "com.apple.cursor.29",
+            "com.apple.cursor.37"
+        ]),
+        CursorGroup(name: "移动", identifiers: [
+            "com.apple.coregraphics.Move",
+            "com.apple.cursor.39"
+        ]),
+        CursorGroup(name: "候选", identifiers: [
+            "com.apple.coregraphics.Alias"
+        ]),
+        CursorGroup(name: "链接选择", identifiers: [
+            "com.apple.cursor.11",
+            "com.apple.cursor.12"
+        ])
+    ]
+
+    /// 组内标识 → 所属组
+    private static let groupIndex: [String: CursorGroup] = {
+        var index: [String: CursorGroup] = [:]
+        for group in standardGroups {
+            for identifier in group.identifiers { index[identifier] = group }
+        }
+        return index
+    }()
+
+    /// 主题里完全没有某个状态时，用同族光标兜底：
+    /// 否则系统会继续显示默认的白色箭头，看起来就像“主题没应用全”。
+    private static let absentGroupFallbacks: [(missing: String, source: String)] = [
+        ("com.apple.coregraphics.Alias", "com.apple.coregraphics.Arrow")
+    ]
+
+    /// 某个标识所属状态的全部标识（不在标准表里的返回自身）
+    static func groupIdentifiers(for identifier: String) -> [String] {
+        groupIndex[identifier]?.identifiers ?? [identifier]
+    }
+
+    /// 编辑器预览用：某状态在主题里没有内嵌光标时，应用阶段会借用的兜底标识
+    static func fallbackSource(for identifier: String) -> String? {
+        absentGroupFallbacks.first { $0.missing == identifier }?.source
+    }
+
+    /// 15 个标准状态涉及的全部 macOS 标识（备份 / 恢复系统光标时使用）
+    static var allStandardIdentifiers: [String] {
+        var identifiers = standardGroups.flatMap(\.identifiers)
+        identifiers.append(contentsOf: absentGroupFallbacks.map(\.missing))
+        return identifiers
+    }
+
+    /// 把主题补齐成 macOS 26 也认得的完整光标集合。
+    ///
+    /// macOS 26 起 `com.apple.coregraphics.Arrow` / `IBeam` 的注册会被系统“接受但忽略”，
+    /// 真正生效的是 `ArrowS` / `IBeamS`（以及 cursor.20、cursor.26 等新标识）。
+    /// 只定义了旧标识的主题（例如内置的 Blau）因此会出现“应用后箭头、文本光标没变”。
+    /// 这里按标准状态把缺失的别名用同组光标补齐，只影响应用时使用的副本，不改动 .cape 文件。
+    static func completedCursors(_ cursors: [String: Any]) -> [String: Any] {
+        var result = cursors
+        for group in standardGroups {
+            guard let source = group.identifiers.lazy.compactMap({ result[$0] }).first else { continue }
+            for identifier in group.identifiers where result[identifier] == nil {
+                result[identifier] = source
+            }
+        }
+        for fallback in absentGroupFallbacks where result[fallback.missing] == nil {
+            if let source = result[fallback.source] { result[fallback.missing] = source }
+        }
+        return result
     }
 
     // MARK: - 对外接口
@@ -173,47 +315,41 @@ enum WindowsCursorConverter {
                                 identifierCount: cursors.count, skipped: skipped)
     }
 
-    /// 读取主题里的光标状态；已把 macOS 等效别名归为一组，便于逐个重新选择 ANI。
+    /// 读取主题里的光标状态，按系统“鼠标指针”面板的 15 个标准分类与顺序展示。
+    /// 每个分类把 macOS 的等效标识归在一组，替换时一起写入；
+    /// 不属于任何标准分类的系统专用光标（Poof、Zoom、Camera 等）不列出。
     static func cursorSlots(in theme: URL) -> [CursorSlot] {
         guard let dict = NSDictionary(contentsOf: theme),
               let cursors = dict["Cursors"] as? [String: [String: Any]] else { return [] }
         let sources = dict["XSpaceCursorSources"] as? [String: String] ?? [:]
-        let roles = dict["XSpaceCursorRoles"] as? [String: String] ?? [:]
+        // 用补齐后的集合判断“这一状态是否存在”：主题里缺 候选 等状态时，
+        // 应用阶段会用同族光标兜底，编辑器里也应看到同一个状态，避免列表与实际效果不一致。
+        let effective = completedCursors(cursors as [String: Any])
         var slots: [CursorSlot] = []
-        if !sources.isEmpty {
-            // 转换时记录了每个 Windows 状态，逐项列出，不按 macOS 别名合并
-            for (key, path) in sources {
-                let cursor = cursors[key] ?? cursors[primaryIdentifier(for: key)]
-                slots.append(CursorSlot(
-                    identifier: key,
-                    role: roles[key] ?? cursorDisplayName(for: key),
-                    sourcePath: path,
-                    frameCount: (cursor?["FrameCount"] as? Int) ?? 0
-                ))
+        for group in standardGroups {
+            let present = group.identifiers.filter { effective[$0] != nil }
+            guard let primary = present.first else { continue }
+            // 预览/源文件可能记在组内其它标识上（兜底状态自身没有源文件）
+            var sourcePath = group.identifiers.compactMap { sources[$0] }.first
+            if sourcePath == nil, let missing = group.identifiers.first,
+               let fallback = fallbackSource(for: missing) {
+                sourcePath = sources[fallback]
             }
-        } else {
-            // 旧主题没有源记录，按等效标识归并后显示
-            var grouped: [String: CursorSlot] = [:]
-            for (key, value) in cursors {
-                let primary = primaryIdentifier(for: key)
-                guard grouped[primary] == nil else { continue }
-                grouped[primary] = CursorSlot(
-                    identifier: primary,
-                    role: cursorDisplayName(for: primary),
-                    sourcePath: nil,
-                    frameCount: (value["FrameCount"] as? Int) ?? 0
-                )
-            }
-            slots = Array(grouped.values)
+            let entry = effective[primary] as? [String: Any]
+            slots.append(CursorSlot(
+                identifier: primary,
+                name: group.name,
+                identifiers: group.identifiers,
+                sourcePath: sourcePath,
+                frameCount: (entry?["FrameCount"] as? NSNumber)?.intValue ?? 0
+            ))
         }
-        return slots.sorted {
-            let a = "\($0.role)|\($0.identifier)"
-            let b = "\($1.role)|\($1.identifier)"
-            return a.localizedCaseInsensitiveCompare(b) == .orderedAscending
-        }
+        return slots
     }
 
     /// 替换主题中若干光标状态对应的 ANI/CUR；保留其余状态与主题元信息。
+    /// 键是状态里的主标识，写入时会覆盖该状态的全部 macOS 标识，
+    /// 否则在 macOS 26 上只改了被系统忽略的旧标识，看起来像没生效。
     static func rewrite(theme: URL, replacements: [String: URL]) throws -> ConversionResult {
         guard let dict = NSDictionary(contentsOf: theme),
               var cursors = dict["Cursors"] as? [String: [String: Any]] else {
@@ -223,22 +359,15 @@ enum WindowsCursorConverter {
         var roles = dict["XSpaceCursorRoles"] as? [String: String] ?? [:]
         var frames = 0
 
-        let sourceKeys = Set(sources.keys)
         for (identifier, file) in replacements {
             let parsed = file.pathExtension.lowercased() == "cur"
                 ? parseSingleCUR(file)
                 : parseANI(file)
             guard let parsed else { throw ConverterError.unsupportedFile }
-            cursors[identifier] = parsed.dictionary
-            for key in macOSIdentifiers(includingAliasesOf: identifier) {
-                // 有源记录时，其它真实状态由各自的条目负责，不能被别名覆盖
-                if !sourceKeys.isEmpty && sourceKeys.contains(key) && key != identifier { continue }
-                if cursors[key] == nil || !sourceKeys.contains(key) {
-                    cursors[key] = parsed.dictionary
-                }
-            }
+            let targets = groupIdentifiers(for: identifier)
+            for key in targets { cursors[key] = parsed.dictionary }
             sources[identifier] = file.path
-            roles[identifier] = roles[identifier] ?? cursorDisplayName(for: identifier)
+            roles[identifier] = roles[identifier] ?? (groupIndex[identifier]?.name ?? identifier)
             frames += parsed.frameCount
         }
 
@@ -257,36 +386,9 @@ enum WindowsCursorConverter {
         )
     }
 
-    /// 友好的光标状态名称，供编辑窗口显示
+    /// 标识所属的标准状态名；不在标准分类里的返回原始标识
     static func cursorDisplayName(for identifier: String) -> String {
-        let names: [String: String] = [
-            "com.apple.coregraphics.Arrow": L("普通选择（箭头）"),
-            "com.apple.coregraphics.IBeam": L("文本选择"),
-            "com.apple.coregraphics.Wait": L("等待 / 忙碌"),
-            "com.apple.coregraphics.Move": L("移动"),
-            "com.apple.cursor.2": L("链接选择"),
-            "com.apple.cursor.3": L("不可用"),
-            "com.apple.cursor.4": L("后台工作"),
-            "com.apple.cursor.7": L("精确选择 / 十字"),
-            "com.apple.cursor.10": L("定位选择"),
-            "com.apple.cursor.13": L("手写"),
-            "com.apple.cursor.16": L("替代选择"),
-            "com.apple.cursor.19": L("水平调整大小"),
-            "com.apple.cursor.23": L("垂直调整大小"),
-            "com.apple.cursor.30": L("对角调整 2"),
-            "com.apple.cursor.34": L("对角调整 1"),
-            "com.apple.cursor.40": L("帮助选择"),
-            "com.apple.cursor.41": L("人员选择")
-        ]
-        return names[identifier] ?? identifier
-    }
-
-    /// 把 macOS 等效标识归到同一主标识
-    private static func primaryIdentifier(for key: String) -> String {
-        for (primary, aliases) in macOSAliasGroups {
-            if aliases.contains(key) { return primary }
-        }
-        return key
+        groupIndex[identifier]?.name ?? identifier
     }
 
     enum ConverterError: LocalizedError {

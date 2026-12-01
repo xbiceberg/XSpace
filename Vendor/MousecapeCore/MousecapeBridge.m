@@ -7,6 +7,7 @@
 
 #import "MousecapeBridge.h"
 #import "apply.h"
+#import "backup.h"
 #import "restore.h"
 #import "MCPrefs.h"
 #import "SessionMonitor.h"
@@ -17,12 +18,38 @@
     return applyCapeAtPath(path);
 }
 
++ (BOOL)applyCapeAtPathReapply:(NSString *)path {
+    return applyCapeAtPathReapply(path);
+}
+
 + (BOOL)applyCapeDictionary:(NSDictionary *)cape {
     return applyCape(cape);
 }
 
++ (BOOL)applyCapeDictionaryReapply:(NSDictionary *)cape {
+    return applyCapeReapply(cape);
+}
+
 + (void)resetCursors {
     resetAllCursors();
+}
+
++ (void)stopSessionMonitor {
+    MCStopSessionMonitor();
+}
+
++ (void)backupCursors:(NSArray<NSString *> *)identifiers {
+    for (NSString *identifier in identifiers) {
+        backupCursorForIdentifier(identifier);
+    }
+}
+
++ (NSDictionary *)backupCapeForIdentifier:(NSString *)identifier {
+    return MCBackupCapeForIdentifier(identifier);
+}
+
++ (BOOL)registerCape:(NSDictionary *)cape forIdentifier:(NSString *)identifier {
+    return MCRegisterCapeForIdentifier(cape, identifier);
 }
 
 + (NSString *)appliedCapeIdentifier {
@@ -57,6 +84,10 @@
 
 + (void)startSessionMonitorWithPath:(NSString *)capePath {
     MCStartSessionMonitorWithPath(capePath);
+}
+
++ (void)startSessionMonitorWithCape:(NSDictionary *)cape path:(NSString *)capePath {
+    MCStartSessionMonitorWithCape(cape, capePath);
 }
 
 @end

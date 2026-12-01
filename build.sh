@@ -39,10 +39,25 @@ cp "$HELPER_SRC/Info.plist" "$HELPER/Contents/Info.plist"
 cp "$ROOT/Assets/FileIcons/7z.png" "$HELPER/Contents/Resources/SevenZipDock.png"
 printf 'APPL????' > "$HELPER/Contents/PkgInfo"
 
+# 光标应用助手：切换主题后由独立进程重新注册主光标。
+# macOS 26 起箭头 / 文本光标只接受“普通应用进程”的注册，且同进程内只认第一次，
+# 因此必须换一个进程应用，见 Helper/CursorApply/main.swift。
+CURSOR_HELPER_SRC="$ROOT/Helper/CursorApply"
+CURSOR_HELPER="$APP/Contents/Resources/CursorApply.app"
+mkdir -p "$CURSOR_HELPER/Contents/MacOS"
+swiftc -O -import-objc-header "$ROOT/Sources/XSpace-Bridging-Header.h" -I "$CORE" \
+    -framework SystemConfiguration \
+    "$CURSOR_HELPER_SRC/main.swift" "$CORE"/*.m -o "$CURSOR_HELPER/Contents/MacOS/CursorApply"
+chmod +x "$CURSOR_HELPER/Contents/MacOS/CursorApply"
+cp "$CURSOR_HELPER_SRC/Info.plist" "$CURSOR_HELPER/Contents/Info.plist"
+printf 'APPL????' > "$CURSOR_HELPER/Contents/PkgInfo"
+
 # 分别签名，避免 --deep 把 .cstemp 临时文件封进清单导致 "sealed resource is missing"
-rm -rf "$HELPER/Contents/_CodeSignature" "$APP/Contents/_CodeSignature"
-rm -f "$APP/Contents/MacOS/XSpace.cstemp" "$HELPER/Contents/MacOS/SevenZipDock.cstemp"
+rm -rf "$HELPER/Contents/_CodeSignature" "$CURSOR_HELPER/Contents/_CodeSignature" "$APP/Contents/_CodeSignature"
+rm -f "$APP/Contents/MacOS/XSpace.cstemp" "$HELPER/Contents/MacOS/SevenZipDock.cstemp" \
+      "$CURSOR_HELPER/Contents/MacOS/CursorApply.cstemp"
 codesign --force --sign - "$HELPER" >/dev/null 2>&1 || true
+codesign --force --sign - "$CURSOR_HELPER" >/dev/null 2>&1 || true
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 
 echo "$APP"

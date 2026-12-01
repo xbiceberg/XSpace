@@ -24,6 +24,11 @@ NS_ASSUME_NONNULL_BEGIN
 /// 监听挂在主 RunLoop 上，非阻塞；重复调用只会安装一次并刷新路径。
 extern void MCStartSessionMonitorWithPath(NSString * _Nullable capePath);
 
+/// 启动会话监听并直接传入已补齐（macOS 26 兼容）的 .cape 字典。
+/// 首个参数优先：字典非空时每次重应用都用它，避免再次按路径读取旧文件而丢掉兼容别名；
+/// 为空时回退到 capePath，再回退到偏好里记录的主题。
+extern void MCStartSessionMonitorWithCape(NSDictionary * _Nullable cape, NSString * _Nullable capePath);
+
 /// 停止监听并释放资源（一般无需调用，进程生命周期内常驻）。
 extern void MCStopSessionMonitor(void);
 
