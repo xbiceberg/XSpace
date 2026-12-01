@@ -43,13 +43,10 @@ if argument == "--reset" {
     if !identifiers.isEmpty {
         _ = MousecapeBridge.backupCursors(identifiers)
     }
-    // 同一个标识在本次登录里只认第一次注册：换主题必须走完整应用（先 reset 再注册），
-    // 只有重新应用同一主题才用 reapply。
-    if arguments.contains("--fresh") {
-        _ = MousecapeBridge.applyCape(atPath: argument)
-    } else {
-        _ = MousecapeBridge.applyCape(atPathReapply: argument)
-    }
+    // CGSRegisterCursorWithImages 会直接覆盖同名标识的图像，不需要先 reset。
+    // 原先每次切换都 resetAllCursors 会先把光标变回系统默认再逐个注册，
+    // 那个短暂的“默认光标窗口”就是切换后一两分钟里光标不对的来源。
+    _ = MousecapeBridge.applyCape(atPathReapply: argument)
 }
 // 让 WindowServer 有时间完成注册再退出；退出后注册依然生效。
 Thread.sleep(forTimeInterval: 0.8)

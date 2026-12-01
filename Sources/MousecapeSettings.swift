@@ -136,24 +136,15 @@ enum MousecapeThemes {
         // 先备份系统原始光标，再注册（本进程注册完系统就再也读不到原图了）
         backupSystemCursors()
         let dictionary = cape as [AnyHashable: Any]
-        // 同一个标识在本次登录里只认第一次注册，之后同名注册会被系统静默忽略：
-        // 换主题必须走“完整应用”（先 reset 注销旧注册再注册新主题），
-        // 只有重新应用同一个主题才能用 reapply。
-        let target = (cape["Identifier"] as? String) ?? ""
-        let current = MousecapeBridge.appliedCapeIdentifier()
-        let fresh = current.isEmpty || (!target.isEmpty && current != target)
-        let ok: Bool
-        if fresh {
-            ok = MousecapeBridge.applyCapeDictionary(dictionary)
-        } else {
-            ok = MousecapeBridge.applyCapeDictionaryReapply(dictionary)
-        }
-        // 主光标（箭头 / 文本）在当前进程里改不动：macOS 26 只接受“普通应用进程”的注册，
-        // 且同进程内只认第一次。交给独立助手进程再应用一次，点“应用”后立刻全部生效。
+        // 直接覆盖注册即可换主题：CGSRegisterCursorWithImages 会替换同名标识的图像，
+        // 不需要先 reset。原先每次切换都 resetAllCursors，会先把光标变回系统默认，
+        // 再逐个注册新主题，这就是“切换后一两分钟光标有点问题”的来源。
+        // （之前误以为同名标识只认第一次注册，其实是主题缺少 ArrowS 等别名导致注册被忽略。）
+        let ok = MousecapeBridge.applyCapeDictionaryReapply(dictionary)
+        // 主光标（箭头 / 文本）在当前进程里改不动：macOS 26 只接受“普通应用进程”的注册。
+        // 交给独立助手进程再用补齐后的主题覆盖一次，点“应用”后立刻全部生效。
         if let temporary = writeTemporaryCape(cape) {
-            var helperArguments = [temporary.path, groupSpec]
-            if fresh { helperArguments.append("--fresh") }
-            launchApplyHelper(arguments: helperArguments)
+            launchApplyHelper(arguments: [temporary.path, groupSpec])
         }
         return ok
     }
