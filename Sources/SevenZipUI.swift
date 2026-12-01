@@ -431,7 +431,7 @@ final class ArchiveBrowserController: NSWindowController, NSTableViewDataSource,
         let contents = (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey], options: [.skipsHiddenFiles])) ?? []
         items = contents.map { ArchiveEntryItem(url: $0) }.sorted { a, b in
             if a.isDirectory != b.isDirectory { return a.isDirectory }
-            return a.displayName.localizedStandardCompare(b.displayName) == .orderedAscending
+            return NameSort.less(a.displayName, b.displayName)
         }
         let relative = url.path.replacingOccurrences(of: tempRoot.path, with: "")
         pathLabel.stringValue = relative.isEmpty ? L("压缩包根目录") : L("压缩包根目录\(relative)")

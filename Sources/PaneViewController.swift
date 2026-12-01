@@ -1365,8 +1365,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
             switch sortKey {
             case .name:
-                let order = lhs.name.localizedStandardCompare(rhs.name)
-                return sortAscending ? order == .orderedAscending : order == .orderedDescending
+                return sortAscending ? NameSort.less(lhs.name, rhs.name) : NameSort.less(rhs.name, lhs.name)
             case .modified:
                 let left = lhs.modified ?? .distantPast
                 let right = rhs.modified ?? .distantPast
