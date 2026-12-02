@@ -386,6 +386,7 @@ enum Localization {
         "无法推出“#”：#": "Unable to push '#': #",
         "无法新建文件夹": "Unable to create new folder",
         "无法移到废纸篓": "Can't move to Trash",
+        "当前位置没有废纸篓，请使用「直接删除」": "There is no Trash at this location. Use \"Delete Permanently\" instead.",
         "无法粘贴": "Unable to paste",
         "无法解析该 INF 文件，请确认是正确的 Windows 光标安装配置。": "The INF file could not be parsed. Please confirm the correct Windows cursor installation configuration.",
         "无法识别该光标文件，仅支持 Windows .ani / .cur。": "The cursor file is not recognized, only Windows .ani / .cur is supported.",

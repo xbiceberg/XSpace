@@ -2304,6 +2304,12 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     func trashSelectedItems(confirm: Bool) {
         let urls = selectedURLs()
         guard !urls.isEmpty else { return }
+        // 无废纸篓的卷（NAS / U 盘等）：所有入口（右键、Delete、工具栏）都不再尝试移到废纸篓，
+        // 避免系统弹出「宗卷没有废纸篓」的错误框；用户可用「直接删除」。
+        guard urls.allSatisfy({ FileOperations.supportsTrash(at: $0) }) else {
+            statusLabel.stringValue = L("当前位置没有废纸篓，请使用「直接删除」")
+            return
+        }
         if confirm, AppSettings.confirmBeforeTrash {
             let message = urls.count == 1
                 ? L("确定要将“\(urls[0].lastPathComponent)”移到废纸篓吗？")
@@ -2550,7 +2556,9 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             case .paste:
                 add(L("粘贴到此处"), #selector(pasteHere), "v")
             case .trash:
-                add(L("移到废纸篓"), #selector(trashSelected), enabled: hasSelection)
+                // 无废纸篓的卷（NAS / U 盘等）不显示「移到废纸篓」，避免出现无法完成的菜单项
+                guard hasSelection, urls.allSatisfy({ FileOperations.supportsTrash(at: $0) }) else { break }
+                add(L("移到废纸篓"), #selector(trashSelected), enabled: true)
             case .copyPath:
                 add(L("拷贝路径"), #selector(copyPath), enabled: hasSelection)
             case .revealInFinder:

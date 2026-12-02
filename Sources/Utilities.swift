@@ -1635,14 +1635,15 @@ enum FileOperations {
     // "没有访问 XXX 的许可"（底层 rename/copyfile 被 SMB 客户端拒绝），
     // 而 Data/InputStream 直接读写文件正常。对 SMB 路径改用流式复制 + 删除。
 
-    /// 路径是否位于 smbfs 挂载点上（解析 /sbin/mount 输出，缓存 2 秒避免频繁起进程）
-    static func isSMBPath(_ url: URL) -> Bool {
-        let path = url.standardizedFileURL.path
+    /// 挂载点信息：挂载路径 + 文件系统类型（解析 /sbin/mount，缓存 2 秒避免频繁起进程）
+    private static var mountTableCache: (time: Date, mounts: [(point: String, fs: String)])?
+
+    private static func mountTable() -> [(point: String, fs: String)] {
         let now = Date()
-        if let cached = smbMountCache, now.timeIntervalSince(cached.time) < 2 {
-            return cached.roots.contains { path.hasPrefix($0) }
+        if let cached = mountTableCache, now.timeIntervalSince(cached.time) < 2 {
+            return cached.mounts
         }
-        var roots: [String] = []
+        var result: [(point: String, fs: String)] = []
         let task = Process()
         task.launchPath = "/sbin/mount"
         let pipe = Pipe()
@@ -1650,18 +1651,47 @@ enum FileOperations {
         try? task.run()
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         let text = String(data: data, encoding: .utf8) ?? ""
-        for line in text.split(separator: "\n") where line.contains("(smbfs") {
-            // 形如 "... on /path/to/mount (smbfs, ...)"
-            if let onRange = line.range(of: " on "), let parenRange = line.range(of: " (smbfs") {
-                let mountPoint = String(line[onRange.upperBound..<parenRange.lowerBound])
-                roots.append(mountPoint)
-            }
+        for line in text.split(separator: "\n") {
+            // 形如 "//user@host/share on /path/to/mount (smbfs, nodev, ...)"
+            guard let onRange = line.range(of: " on "),
+                  let parenRange = line.range(of: " (", options: .backwards) else { continue }
+            let point = String(line[onRange.upperBound..<parenRange.lowerBound])
+            let options = String(line[parenRange.upperBound...]).trimmingCharacters(in: CharacterSet(charactersIn: "()"))
+            let fs = options.split(separator: ",").first.map(String.init) ?? ""
+            result.append((point, fs))
         }
-        smbMountCache = (now, roots)
-        return roots.contains { path.hasPrefix($0) }
+        mountTableCache = (now, result)
+        return result
     }
 
-    private static var smbMountCache: (time: Date, roots: [String])?
+    /// 找到路径所属的最长匹配挂载点
+    private static func mountInfo(for url: URL) -> (point: String, fs: String)? {
+        let path = url.standardizedFileURL.path
+        var best: (point: String, fs: String)?
+        for m in mountTable() where path == m.point || path.hasPrefix(m.point + "/") {
+            if best == nil || m.point.count > best!.point.count { best = m }
+        }
+        return best
+    }
+
+    /// 路径是否位于 smbfs 挂载点上
+    static func isSMBPath(_ url: URL) -> Bool {
+        guard let info = mountInfo(for: url) else { return false }
+        return info.fs.lowercased().contains("smbfs")
+    }
+
+    /// 路径所在卷是否支持「移到废纸篓」。
+    /// 网络卷（SMB/NFS/AFP/WebDAV）无法建废纸篓；本地外置卷看卷根有没有 .Trashes；
+    /// 启动卷用 ~/.Trash，始终支持。找不到挂载信息时保守返回 true，避免误伤。
+    static func supportsTrash(at url: URL) -> Bool {
+        guard let info = mountInfo(for: url) else { return true }
+        let fs = info.fs.lowercased()
+        if fs.contains("smbfs") || fs.contains("nfs") || fs.contains("afpfs")
+            || fs.contains("webdav") || fs.contains("ftpfs") { return false }
+        if info.point == "/" || info.point == "/System/Volumes/Data" { return true }
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: info.point + "/.Trashes", isDirectory: &isDir)
+    }
 
     /// 流式复制单个文件（绕开 FileManager.copyItem）
     private static func streamFile(from src: URL, to dst: URL) throws {
