@@ -76,15 +76,24 @@ echo "==> 2/3 创建/覆盖 Release"
 TOKEN=$(printf "protocol=https\nhost=github.com\n\n" | git credential-osxkeychain get 2>/dev/null | sed -n 's/^password=//p')
 [ -n "$TOKEN" ] || { echo "取不到 GitHub token（git credential-osxkeychain）"; exit 1; }
 # 不同网络环境下代理对 HTTP 版本的兼容性会变：先探测默认的 HTTP/2，失败再退回 HTTP/1.1
-CURL_AUTH=(-H "Authorization: token ${TOKEN}" -H "Accept: application/vnd.github+json")
+CURL_AUTH=(-H "Authorization: token ${TOKEN}" -H "Accept: application/vnd.github+json" -H "Cache-Control: no-cache")
 if curl -sS -o /dev/null --max-time 12 -I https://api.github.com >/dev/null 2>&1; then
   CURL=(curl -sS "${CURL_AUTH[@]}")
 else
   CURL=(curl -sS --http1.1 "${CURL_AUTH[@]}")
 fi
 
-"${CURL[@]}" "${API}/releases/tags/${TAG}?t=$(date +%s)" -o "$REL_JSON"
-if python3 -c "import json,sys; d=json.load(open('$REL_JSON')); sys.exit(0 if 'id' in d else 1)"; then
+# 代理可能缓存 /releases/tags/<tag> 的响应并返回别的 tag，导致资产传错 Release。
+# 改为拉列表后按 tag_name 精确匹配，并二次校验。
+REL_LIST="/tmp/xspace-release-list.json"
+"${CURL[@]}" "${API}/releases?per_page=100&t=$(date +%s)" -o "$REL_LIST"
+python3 - "$REL_LIST" "$TAG" > "$REL_JSON" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+tag = sys.argv[2]
+print(json.dumps(next((r for r in data if r.get("tag_name") == tag), {})))
+PY
+if python3 -c "import json,sys; d=json.load(open('$REL_JSON')); sys.exit(0 if d.get('tag_name')=='$TAG' and 'id' in d else 1)"; then
   RID=$(python3 -c "import json;print(json.load(open('$REL_JSON'))['id'])")
   echo "    Release ${TAG} 已存在 (id ${RID})，覆盖资产"
   for AID in $(python3 -c "import json;[print(a['id']) for a in json.load(open('$REL_JSON'))['assets']]"); do
