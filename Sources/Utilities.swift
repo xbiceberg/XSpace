@@ -1947,7 +1947,12 @@ enum FileOperations {
                                                           destination: directory.lastPathComponent,
                                                           move: effectiveMove, itemCount: plans.count)
             controller.show()
-            var finished = false
+            // 后台线程只写状态，主线程轮询完成标志。
+            // 注意：嵌套 runloop 里 DispatchQueue.main 的 block 不会被派发，
+            // 所以不能用 main.async 通知「复制结束」，否则外层循环永远退不出去。
+            let doneLock = NSLock()
+            var copyDone = false
+            var copyCancelled = false
             DispatchQueue.global(qos: .userInitiated).async {
                 var cancelled = false
                 for (index, plan) in plans.enumerated() {
@@ -1955,18 +1960,32 @@ enum FileOperations {
                     state.setCurrentFile(plan.source.lastPathComponent, index: index)
                     if !execute(plan, state: state) { cancelled = true; break }
                 }
-                DispatchQueue.main.async {
-                    // 完成/取消后由窗口自己延时淡出关闭
-                    controller.finish(success: !cancelled)
-                    finished = true
-                }
+                doneLock.lock()
+                copyCancelled = cancelled
+                copyDone = true
+                doneLock.unlock()
             }
             // 主线程跑嵌套 runloop：进度刷新、暂停、取消都能响应
             let deadline = Date().addingTimeInterval(3600)
-            while !finished {
+            var timedOut = false
+            while true {
                 RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05))
-                if Date() > deadline { break }
+                doneLock.lock()
+                let done = copyDone
+                doneLock.unlock()
+                if done { break }
+                if Date() > deadline {
+                    // 超时兜底：取消并关窗，避免主线程永远卡在这里
+                    state.cancel()
+                    timedOut = true
+                    break
+                }
             }
+            doneLock.lock()
+            let wasCancelled = copyCancelled
+            doneLock.unlock()
+            // 完成/取消后由窗口自己延时关闭
+            controller.finish(success: !wasCancelled && !timedOut)
         } else {
             // ===== 阶段 2b：小文件直接在主线程执行（保持原行为）=====
             for plan in plans {

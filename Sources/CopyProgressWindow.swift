@@ -187,6 +187,7 @@ final class CopyProgressWindowController: NSWindowController, NSWindowDelegate {
     private var lastTime: Date?
     private var smoothedSpeed: Double = 0
     private var refreshTimer: Timer?
+    private var closeTimer: Timer?
 
     private var isFinished = false
     private var isCancelling = false
@@ -223,6 +224,7 @@ final class CopyProgressWindowController: NSWindowController, NSWindowDelegate {
 
     deinit {
         refreshTimer?.invalidate()
+        closeTimer?.invalidate()
     }
 
     func setCancelHandler(_ handler: @escaping () -> Void) {
@@ -251,39 +253,48 @@ final class CopyProgressWindowController: NSWindowController, NSWindowDelegate {
 
     /// 复制结束：成功时先展示完成状态，随后自动关闭；失败/取消则很快关闭。
     func finish(success: Bool) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, !self.isClosed else { return }
-            self.stopTimer()
-            self.isFinished = true
-            if success && !self.isCancelling {
-                self.refreshProgress(fraction: 1)
-                self.applyCompletedStyle()
-                self.scheduleClose(after: 1.2)
-            } else {
-                self.isCancelling = true
-                self.scheduleClose(after: 0.35)
-            }
+        if Thread.isMainThread {
+            applyFinish(success: success)
+        } else {
+            DispatchQueue.main.async { [weak self] in self?.applyFinish(success: success) }
+        }
+    }
+
+    private func applyFinish(success: Bool) {
+        guard !isClosed else { return }
+        stopTimer()
+        isFinished = true
+        if success && !isCancelling {
+            refreshProgress(fraction: 1)
+            applyCompletedStyle()
+            scheduleClose(after: 1.2)
+        } else {
+            isCancelling = true
+            scheduleClose(after: 0.35)
         }
     }
 
     /// 立即关闭窗口（幂等）
     func closeWindow() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, !self.isClosed else { return }
-            self.isClosed = true
-            self.stopTimer()
-            guard let window = self.window, window.isVisible else {
-                self.window?.orderOut(nil)
-                return
-            }
-            NSAnimationContext.runAnimationGroup({ context in
-                context.duration = 0.16
-                window.animator().alphaValue = 0
-            }, completionHandler: {
-                window.orderOut(nil)
-                window.close()
-            })
+        if Thread.isMainThread {
+            performClose()
+        } else {
+            DispatchQueue.main.async { [weak self] in self?.performClose() }
         }
+    }
+
+    private func performClose() {
+        guard !isClosed else { return }
+        isClosed = true
+        stopTimer()
+        closeTimer?.invalidate()
+        closeTimer = nil
+        guard let window = self.window else { return }
+        // 不用淡出动画：动画的 completion 走主队列，复制期间嵌套 runloop 里不会执行，
+        // 窗口会一直留在屏幕上。直接关闭最稳。
+        window.alphaValue = 1
+        window.orderOut(nil)
+        window.close()
     }
 
     /// 窗口左上角关闭按钮：等同于取消，避免复制在后台悄悄继续
@@ -466,8 +477,12 @@ final class CopyProgressWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func scheduleClose(after delay: TimeInterval) {
-        // 强引用 self：让控制器活到窗口真正关闭，避免窗口变成无主的孤儿窗口
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [self] in
+        // 用主线程 Timer 而不是 main.asyncAfter：复制期间的嵌套 runloop 不派发主队列 block，
+        // 但会触发 Timer，这样「取消 → 关窗」在复制线程还没退出时也能生效。
+        closeTimer?.invalidate()
+        // 强引用 self：copyItems 返回后控制器就没有别的持有者了，
+        // 必须由定时器把它撑到窗口真正关闭（定时器触发或被取消后循环即解除）。
+        closeTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [self] _ in
             closeWindow()
         }
     }
