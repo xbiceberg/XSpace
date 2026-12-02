@@ -4,7 +4,8 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 
-VERSION="1.5.7"
+# 可传入版本号覆盖默认值：./release-dmg.sh 1.5.6
+VERSION="${1:-1.5.7}"
 TAG="v${VERSION}"
 REPO="xbiceberg/XSpace"
 APP="build/XSpace.app"
@@ -17,14 +18,16 @@ BODY_JSON="/tmp/xspace-body.json"
 
 [ -d "$APP" ] || { echo "缺少 $APP，请先执行 ./build.sh"; exit 1; }
 BUILT_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
+[ -n "$BUILT_VER" ] || { echo "无法读取产物版本号"; exit 1; }
 if [ "$BUILT_VER" != "$VERSION" ]; then
-  echo "版本不一致：产物 $BUILT_VER，期望 $VERSION"; exit 1
+  echo "产物版本 $BUILT_VER，发布版本 $VERSION（打包时改写 DMG 内的 Info.plist，不改源码）"
 fi
 
 # Release 说明（新建/覆盖都用同一份，保证覆盖后说明也是最新的）
-python3 - > "$BODY_JSON" <<'PY'
-import json
+VERSION="$VERSION" python3 - > "$BODY_JSON" <<'PY'
+import json, os
 body = (
+    "## " + os.environ["VERSION"] + "\n\n"
     "### 网络 NAS\n"
     "- 偏好设置「布局」页新增「网络 NAS」区块：添加 NAS 向导（IPv4 地址 → 账号密码 → 多选共享文件夹）\n"
     "- 添加后挂载点出现在侧边栏「位置」，可重命名显示名称、可移除；密码保存在系统钥匙串\n"
@@ -53,6 +56,12 @@ PY
 echo "==> 1/3 打包 DMG"
 mkdir -p dist "$STAGE"
 cp -R "$APP" "$STAGE/"
+STAGED_APP="$STAGE/$(basename "$APP")"
+if [ "$BUILT_VER" != "$VERSION" ]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$STAGED_APP/Contents/Info.plist"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$STAGED_APP/Contents/Info.plist"
+  codesign --force --sign - "$STAGED_APP" >/dev/null 2>&1 || true
+fi
 ln -sfn /Applications "$STAGE/Applications"
 rm -f "$DMG"
 # diskutil 在部分环境下会以 13 退出但镜像已生成，因此以文件是否出现为准
@@ -84,10 +93,10 @@ if python3 -c "import json,sys; d=json.load(open('$REL_JSON')); sys.exit(0 if 'i
   done
 else
   echo "    Release ${TAG} 不存在，新建"
-  python3 - "$BODY_JSON" > /tmp/xspace-new-release.json <<'PY'
-import json, sys
+  VERSION="$VERSION" python3 - "$BODY_JSON" > /tmp/xspace-new-release.json <<'PY'
+import json, sys, os
 body = json.load(open(sys.argv[1]))["body"]
-print(json.dumps({"tag_name": "v1.5.7", "name": "XSpace 1.5.7", "body": body, "draft": False, "prerelease": False}))
+print(json.dumps({"tag_name": "v" + os.environ["VERSION"], "name": "XSpace " + os.environ["VERSION"], "body": body, "draft": False, "prerelease": False}))
 PY
   "${CURL[@]}" -X POST -H "Content-Type: application/json" --data-binary @/tmp/xspace-new-release.json \
     "${API}/releases" -o "$REL_JSON" || { echo "创建 Release 失败"; cat "$REL_JSON"; exit 1; }
