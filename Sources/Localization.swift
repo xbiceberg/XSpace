@@ -208,6 +208,18 @@ enum Localization {
         "名称: #": "Name: #",
         "速度: #": "Speed: #",
         "剩余时间: #": "Time remaining: #",
+        "正在复制 # 个项目": "Copying # items",
+        "正在移动 # 个项目": "Moving # items",
+        "从 # 到 #": "From # to #",
+        "复制完成": "Copy complete",
+        "移动完成": "Move complete",
+        "正在取消…": "Cancelling…",
+        "已暂停": "Paused",
+        "正在准备…": "Preparing…",
+        "正在清理未完成的文件…": "Cleaning up unfinished files…",
+        "所有项目已完成": "All items completed",
+        "共 #": "Total #",
+        "平均 #": "Average #",
         "即将完成": "Almost done",
         "大约 # 秒": "About # seconds",
         "大约 # 分 # 秒": "About # min # sec",
@@ -692,7 +704,7 @@ enum Localization {
 
     /// 把插值残留（数字、文件名等）折叠成一个 # 后再查，解决带插值的句子。
     private static func skeleton(_ text: String) -> String {
-        let marks = "，。？！：；“”「」（）、·—…\n"
+        let marks = "，。？！：；“”「」（）、·—…:;\n"
         var result = ""
         var lastWasOther = false
         for ch in text {
@@ -728,7 +740,7 @@ enum Localization {
 
     /// 取出非中文片段（插值产生的数字、文件名等），按出现顺序返回
     private static func dynamicParts(_ text: String) -> [String] {
-        let marks = "，。？！：；“”「」（）、·—…\n"
+        let marks = "，。？！：；“”「」（）、·—…:;\n"
         var parts: [String] = []
         var current = ""
         for ch in text {

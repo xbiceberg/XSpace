@@ -1956,11 +1956,8 @@ enum FileOperations {
                     if !execute(plan, state: state) { cancelled = true; break }
                 }
                 DispatchQueue.main.async {
+                    // 完成/取消后由窗口自己延时淡出关闭
                     controller.finish(success: !cancelled)
-                    // 停留一小会儿让用户看到 100%，再自动关闭
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-                        controller.closeWindow()
-                    }
                     finished = true
                 }
             }

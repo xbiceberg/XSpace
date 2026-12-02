@@ -72,26 +72,113 @@ final class CopyProgressState {
     }
 }
 
+// MARK: - 视图小工具
+
+/// 圆角底板：随外观切换动态颜色
+private final class TintedBadgeView: NSView {
+    var tint: NSColor = .controlAccentColor {
+        didSet { needsDisplay = true }
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        guard let layer else { return }
+        layer.cornerRadius = 11
+        layer.cornerCurve = .continuous
+        layer.backgroundColor = tint.withAlphaComponent(0.15).cgColor
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// 当前文件「胶囊」卡片
+private final class FileCardView: NSView {
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        guard let layer else { return }
+        layer.cornerRadius = 8
+        layer.cornerCurve = .continuous
+        layer.backgroundColor = NSColor.labelColor.withAlphaComponent(0.055).cgColor
+        layer.borderWidth = 1
+        layer.borderColor = NSColor.labelColor.withAlphaComponent(0.07).cgColor
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// 自绘进度条：圆角、无 AppKit 数值动画延迟，100% 一定铺满
+private final class SlimProgressBar: NSView {
+    var fraction: CGFloat = 0 {
+        didSet { needsDisplay = true }
+    }
+
+    var tint: NSColor = .controlAccentColor {
+        didSet { needsDisplay = true }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let height = bounds.height
+        let radius = height / 2
+        NSColor.labelColor.withAlphaComponent(0.12).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+
+        let clamped = min(max(fraction, 0), 1)
+        guard clamped > 0 else { return }
+        let width = max(bounds.width * clamped, height)
+        let fillRect = NSRect(x: 0, y: 0, width: min(width, bounds.width), height: height)
+        tint.setFill()
+        NSBezierPath(roundedRect: fillRect, xRadius: radius, yRadius: radius).fill()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// Esc 键等价于「取消」
+private final class ProgressWindow: NSWindow {
+    var onEscape: (() -> Void)?
+
+    override func cancelOperation(_ sender: Any?) {
+        onEscape?()
+    }
+}
+
+// MARK: - 进度窗口
+
 /// Windows 风格的复制/移动进度窗口。
-/// 显示百分比、源→目标、速度、剩余时间、当前文件、已完成/总项目数，
-/// 支持暂停/继续与取消。通过 CopyProgressState 与复制线程通信。
-final class CopyProgressWindowController: NSWindowController {
+/// 顶部图标 + 标题 + 大号百分比，中间进度条与速度/剩余时间，
+/// 下方当前文件卡片，底部暂停/取消按钮。完成后（或取消后）自动关闭。
+final class CopyProgressWindowController: NSWindowController, NSWindowDelegate {
     private let state: CopyProgressState
     private let totalBytes: Int64
     private let sourceName: String
     private let destinationName: String
     private let isMove: Bool
     private let itemCount: Int
-    private var onCancel: (() -> Void)?
 
+    private let badgeView = TintedBadgeView()
+    private let badgeIcon = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
-    private let summaryLabel = NSTextField(labelWithString: "")
+    private let subtitleLabel = NSTextField(labelWithString: "")
     private let percentLabel = NSTextField(labelWithString: "")
-    private let progressBar = NSProgressIndicator()
-    private let speedLabel = NSTextField(labelWithString: "")
-    private let fileLabel = NSTextField(labelWithString: "")
-    private let remainLabel = NSTextField(labelWithString: "")
-    private let itemsLabel = NSTextField(labelWithString: "")
+    private let progressBar = SlimProgressBar()
+    private let metaLeftLabel = NSTextField(labelWithString: "")
+    private let metaRightLabel = NSTextField(labelWithString: "")
+    private let fileCard = FileCardView()
+    private let fileIcon = NSImageView()
+    private let fileNameLabel = NSTextField(labelWithString: "")
+    private let fileCountLabel = NSTextField(labelWithString: "")
+    private let separator = NSBox()
     private let pauseButton = NSButton()
     private let cancelButton = NSButton()
 
@@ -100,6 +187,14 @@ final class CopyProgressWindowController: NSWindowController {
     private var lastTime: Date?
     private var smoothedSpeed: Double = 0
     private var refreshTimer: Timer?
+
+    private var isFinished = false
+    private var isCancelling = false
+    private var isClosed = false
+    private var onCancel: (() -> Void)?
+
+    private let contentWidth: CGFloat = 520
+    private let contentHeight: CGFloat = 226
 
     init(state: CopyProgressState, totalBytes: Int64, source: String, destination: String,
          move: Bool, itemCount: Int) {
@@ -110,12 +205,15 @@ final class CopyProgressWindowController: NSWindowController {
         self.isMove = move
         self.itemCount = itemCount
 
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 250),
-                              styleMask: [.titled, .closable, .miniaturizable],
-                              backing: .buffered, defer: false)
-        window.title = L("\(move ? L("移动") : L("复制"))文件")
+        let window = ProgressWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 226),
+                                    styleMask: [.titled, .closable],
+                                    backing: .buffered, defer: false)
+        window.title = L(move ? "移动文件" : "复制文件")
         window.isReleasedWhenClosed = false
+        window.isMovableByWindowBackground = true
         super.init(window: window)
+        window.delegate = self
+        window.onEscape = { [weak self] in self?.handleEscape() }
         buildUI()
         startTime = Date()
         lastTime = startTime
@@ -151,160 +249,313 @@ final class CopyProgressWindowController: NSWindowController {
         refresh()
     }
 
-    /// 复制完成时调用：停表、显示 100%、稍后关闭
+    /// 复制结束：成功时先展示完成状态，随后自动关闭；失败/取消则很快关闭。
     func finish(success: Bool) {
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.refreshTimer?.invalidate()
-            self.refreshTimer = nil
-            if success {
-                self.progressBar.doubleValue = 100
-                self.updateLabels(bytes: self.totalBytes)
+            guard let self, !self.isClosed else { return }
+            self.stopTimer()
+            self.isFinished = true
+            if success && !self.isCancelling {
+                self.refreshProgress(fraction: 1)
+                self.applyCompletedStyle()
+                self.scheduleClose(after: 1.2)
+            } else {
+                self.isCancelling = true
+                self.scheduleClose(after: 0.35)
             }
         }
     }
 
-    /// 立即关闭窗口
+    /// 立即关闭窗口（幂等）
     func closeWindow() {
         DispatchQueue.main.async { [weak self] in
-            self?.refreshTimer?.invalidate()
-            self?.refreshTimer = nil
-            self?.window?.close()
+            guard let self, !self.isClosed else { return }
+            self.isClosed = true
+            self.stopTimer()
+            guard let window = self.window, window.isVisible else {
+                self.window?.orderOut(nil)
+                return
+            }
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.16
+                window.animator().alphaValue = 0
+            }, completionHandler: {
+                window.orderOut(nil)
+                window.close()
+            })
         }
     }
+
+    /// 窗口左上角关闭按钮：等同于取消，避免复制在后台悄悄继续
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if !isFinished && !isCancelling && !isClosed {
+            requestCancel()
+        }
+        return true
+    }
+
+    // MARK: - UI
 
     private func buildUI() {
         guard let root = window?.contentView else { return }
 
-        // 顶部：已完成 X%
-        titleLabel.frame = NSRect(x: 20, y: 210, width: 300, height: 22)
-        titleLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        // 图标底板
+        badgeView.tint = .controlAccentColor
+        badgeView.frame = NSRect(x: 22, y: 167, width: 40, height: 40)
+        root.addSubview(badgeView)
+
+        badgeIcon.frame = NSRect(x: 9, y: 9, width: 22, height: 22)
+        badgeIcon.imageScaling = .scaleProportionallyUpOrDown
+        badgeIcon.contentTintColor = .controlAccentColor
+        badgeView.addSubview(badgeIcon)
+
+        // 标题 / 副标题
+        configure(titleLabel, text: "", size: 15, weight: .semibold, color: .labelColor)
+        titleLabel.frame = NSRect(x: 76, y: 187, width: 320, height: 19)
         root.addSubview(titleLabel)
 
-        // 摘要：正在将 N 个项目从 X 复制到 Y
-        summaryLabel.frame = NSRect(x: 20, y: 180, width: 480, height: 20)
-        summaryLabel.font = NSFont.systemFont(ofSize: 12)
-        summaryLabel.textColor = .secondaryLabelColor
-        summaryLabel.lineBreakMode = .byTruncatingTail
-        root.addSubview(summaryLabel)
+        configure(subtitleLabel, text: "", size: 12, weight: .regular, color: .secondaryLabelColor)
+        subtitleLabel.frame = NSRect(x: 76, y: 169, width: 320, height: 16)
+        root.addSubview(subtitleLabel)
 
-        // 百分比大字
-        percentLabel.frame = NSRect(x: 20, y: 140, width: 120, height: 26)
-        percentLabel.font = NSFont.systemFont(ofSize: 18, weight: .medium)
+        // 大号百分比（右对齐）
+        percentLabel.font = .monospacedDigitSystemFont(ofSize: 30, weight: .semibold)
+        percentLabel.textColor = .labelColor
+        percentLabel.alignment = .right
+        percentLabel.usesSingleLineMode = true
+        percentLabel.frame = NSRect(x: 398, y: 168, width: 100, height: 38)
         root.addSubview(percentLabel)
 
-        // 暂停 / 取消按钮（右上角）
+        // 进度条
+        progressBar.frame = NSRect(x: 22, y: 141, width: 476, height: 8)
+        progressBar.fraction = 0
+        root.addSubview(progressBar)
+
+        // 速度（左）/ 剩余时间（右）
+        configure(metaLeftLabel, text: "", size: 11, weight: .regular, color: .secondaryLabelColor)
+        metaLeftLabel.frame = NSRect(x: 22, y: 116, width: 250, height: 15)
+        root.addSubview(metaLeftLabel)
+
+        configure(metaRightLabel, text: "", size: 11, weight: .regular, color: .secondaryLabelColor)
+        metaRightLabel.alignment = .right
+        metaRightLabel.frame = NSRect(x: 248, y: 116, width: 250, height: 15)
+        root.addSubview(metaRightLabel)
+
+        // 当前文件卡片
+        fileCard.frame = NSRect(x: 22, y: 74, width: 476, height: 34)
+        root.addSubview(fileCard)
+
+        fileIcon.frame = NSRect(x: 12, y: 9, width: 16, height: 16)
+        fileIcon.imageScaling = .scaleProportionallyUpOrDown
+        fileIcon.contentTintColor = .secondaryLabelColor
+        fileCard.addSubview(fileIcon)
+
+        configure(fileNameLabel, text: "", size: 12, weight: .regular, color: .labelColor)
+        fileNameLabel.lineBreakMode = .byTruncatingMiddle
+        fileNameLabel.frame = NSRect(x: 36, y: 8, width: 350, height: 18)
+        fileCard.addSubview(fileNameLabel)
+
+        configure(fileCountLabel, text: "", size: 11, weight: .regular, color: .secondaryLabelColor)
+        fileCountLabel.alignment = .right
+        fileCountLabel.frame = NSRect(x: 392, y: 9, width: 72, height: 16)
+        fileCard.addSubview(fileCountLabel)
+
+        // 分割线
+        separator.boxType = .separator
+        separator.frame = NSRect(x: 22, y: 59, width: 476, height: 1)
+        root.addSubview(separator)
+
+        // 按钮
         pauseButton.title = L("暂停")
         pauseButton.bezelStyle = .rounded
-        pauseButton.frame = NSRect(x: 355, y: 140, width: 78, height: 28)
+        pauseButton.controlSize = .regular
+        pauseButton.frame = NSRect(x: 330, y: 19, width: 80, height: 28)
         pauseButton.target = self
         pauseButton.action = #selector(togglePause(_:))
         root.addSubview(pauseButton)
 
         cancelButton.title = L("取消")
         cancelButton.bezelStyle = .rounded
-        cancelButton.frame = NSRect(x: 440, y: 140, width: 62, height: 28)
+        cancelButton.controlSize = .regular
+        cancelButton.frame = NSRect(x: 418, y: 19, width: 80, height: 28)
         cancelButton.target = self
-        cancelButton.action = #selector(cancel(_:))
+        cancelButton.action = #selector(cancelTapped(_:))
         root.addSubview(cancelButton)
 
-        // 进度条
-        progressBar.frame = NSRect(x: 20, y: 100, width: 480, height: 20)
-        progressBar.isIndeterminate = false
-        progressBar.minValue = 0
-        progressBar.maxValue = 100
-        progressBar.doubleValue = 0
-        progressBar.style = .bar
-        progressBar.isBezeled = true
-        root.addSubview(progressBar)
-
-        // 速度
-        speedLabel.frame = NSRect(x: 20, y: 72, width: 480, height: 18)
-        speedLabel.font = NSFont.systemFont(ofSize: 11)
-        speedLabel.alignment = .right
-        speedLabel.textColor = .secondaryLabelColor
-        root.addSubview(speedLabel)
-
-        // 当前文件名
-        fileLabel.frame = NSRect(x: 20, y: 45, width: 480, height: 18)
-        fileLabel.font = NSFont.systemFont(ofSize: 12)
-        fileLabel.lineBreakMode = .byTruncatingMiddle
-        root.addSubview(fileLabel)
-
-        // 剩余时间 + 项目计数
-        remainLabel.frame = NSRect(x: 20, y: 20, width: 240, height: 18)
-        remainLabel.font = NSFont.systemFont(ofSize: 11)
-        remainLabel.textColor = .secondaryLabelColor
-        root.addSubview(remainLabel)
-
-        itemsLabel.frame = NSRect(x: 260, y: 20, width: 240, height: 18)
-        itemsLabel.font = NSFont.systemFont(ofSize: 11)
-        itemsLabel.alignment = .right
-        itemsLabel.textColor = .secondaryLabelColor
-        root.addSubview(itemsLabel)
-
-        summaryLabel.stringValue = L("正在将 \(itemCount) 个项目从 \(sourceName) 复制到 \(destinationName)")
-        itemsLabel.stringValue = L("剩余项目: \(itemCount) (\(itemCount)/\(itemCount))")
-        fileLabel.stringValue = L("正在准备…")
-        speedLabel.stringValue = ""
-        remainLabel.stringValue = ""
-        updateLabels(bytes: 0)
+        // 初始文案
+        titleLabel.stringValue = L(isMove ? "正在移动 \(itemCount) 个项目" : "正在复制 \(itemCount) 个项目")
+        subtitleLabel.stringValue = L("从 \(sourceName) 到 \(destinationName)")
+        badgeIcon.image = Self.symbol(isMove ? "arrow.right.square.fill" : "doc.on.doc.fill", size: 20)
+        fileIcon.image = Self.symbol("doc.fill", size: 13)
+        fileNameLabel.stringValue = L("正在准备…")
+        percentLabel.stringValue = "0%"
+        refreshProgress(fraction: 0)
     }
+
+    private func configure(_ field: NSTextField, text: String, size: CGFloat,
+                           weight: NSFont.Weight, color: NSColor) {
+        field.stringValue = text
+        field.font = .systemFont(ofSize: size, weight: weight)
+        field.textColor = color
+        field.lineBreakMode = .byTruncatingTail
+        field.usesSingleLineMode = true
+        field.maximumNumberOfLines = 1
+    }
+
+    private static func symbol(_ name: String, size: CGFloat) -> NSImage? {
+        let config = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) else {
+            return NSImage(named: NSImage.folderName)
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    // MARK: - 交互
 
     @objc private func togglePause(_ sender: NSButton) {
         state.togglePause()
         sender.title = state.isPaused ? L("继续") : L("暂停")
+        if state.isPaused {
+            metaLeftLabel.stringValue = L("已暂停")
+        }
     }
 
-    @objc private func cancel(_ sender: NSButton) {
+    @objc private func cancelTapped(_ sender: NSButton) {
+        if isFinished {
+            closeWindow()
+            return
+        }
+        requestCancel()
+    }
+
+    private func handleEscape() {
+        if isFinished {
+            closeWindow()
+        } else {
+            requestCancel()
+        }
+    }
+
+    private func requestCancel() {
+        guard !isClosed, !isFinished, !isCancelling else { return }
+        isCancelling = true
         state.cancel()
-        sender.isEnabled = false
         onCancel?()
+
+        pauseButton.isHidden = true
+        cancelButton.isEnabled = false
+        titleLabel.stringValue = L("正在取消…")
+        percentLabel.textColor = .secondaryLabelColor
+        metaLeftLabel.stringValue = ""
+        metaRightLabel.stringValue = ""
+        fileNameLabel.stringValue = L("正在清理未完成的文件…")
+        badgeView.tint = .systemOrange
+        badgeIcon.contentTintColor = .systemOrange
+
+        // 取消后立即让窗口退出，复制线程在后台完成清理
+        scheduleClose(after: 0.5)
     }
 
-    @objc private func refresh() {
+    // MARK: - 刷新
+
+    private func stopTimer() {
+        refreshTimer?.invalidate()
+        refreshTimer = nil
+    }
+
+    private func scheduleClose(after delay: TimeInterval) {
+        // 强引用 self：让控制器活到窗口真正关闭，避免窗口变成无主的孤儿窗口
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [self] in
+            closeWindow()
+        }
+    }
+
+    private func refresh() {
+        guard !isFinished, !isCancelling, !isClosed else { return }
         let bytes = state.copied
         let current = state.currentFile
         if !current.name.isEmpty {
-            fileLabel.stringValue = L("名称: \(current.name)")
-            let done = min(current.index, itemCount)
-            itemsLabel.stringValue = L("剩余项目: \(max(0, itemCount - done)) (\(done)/\(itemCount))")
+            fileNameLabel.stringValue = current.name
+            let position = min(current.index + 1, max(itemCount, 1))
+            fileCountLabel.stringValue = L("\(position) / \(itemCount) 个项目")
         }
-        updateLabels(bytes: bytes)
-    }
-
-    private func updateLabels(bytes: Int64) {
         let total = max(totalBytes, 1)
         let fraction = min(1.0, Double(bytes) / Double(total))
-        let pct = Int(fraction * 100)
-        progressBar.doubleValue = Double(pct)
-        percentLabel.stringValue = "\(pct)%"
-        titleLabel.stringValue = L("已完成 \(pct)%")
-
-        // 速度（滑动瞬时速度）
-        let now = Date()
-        if let last = lastTime, let start = startTime {
-            let dt = now.timeIntervalSince(last)
-            if dt >= 0.2 {
-                let db = Double(bytes - lastBytes)
-                let instant = dt > 0 ? db / dt : 0
-                smoothedSpeed = smoothedSpeed == 0 ? instant : smoothedSpeed * 0.6 + instant * 0.4
-                lastBytes = bytes
-                lastTime = now
-            }
-            // 平均速度作为兜底，避免瞬时为 0
-            let elapsed = max(now.timeIntervalSince(start), 0.001)
-            if smoothedSpeed <= 0, elapsed > 0.5 {
-                smoothedSpeed = Double(bytes) / elapsed
-            }
-        }
-
-        if smoothedSpeed > 0 {
-            speedLabel.stringValue = L("速度: \(Self.formatSpeed(smoothedSpeed))")
-            let remaining = Double(max(0, totalBytes - bytes)) / smoothedSpeed
-            remainLabel.stringValue = L("剩余时间: \(Self.formatTime(remaining))")
-        }
+        refreshProgress(fraction: fraction)
+        updateSpeed(bytes: bytes)
     }
+
+    private func refreshProgress(fraction: Double) {
+        let clamped = min(max(fraction, 0), 1)
+        let pct = Int((clamped * 100).rounded())
+        progressBar.fraction = CGFloat(clamped)
+        percentLabel.stringValue = "\(pct)%"
+    }
+
+    private func updateSpeed(bytes: Int64) {
+        let now = Date()
+        guard let last = lastTime, let start = startTime else { return }
+        let dt = now.timeIntervalSince(last)
+        if dt >= 0.2 {
+            let db = Double(bytes - lastBytes)
+            let instant = dt > 0 ? db / dt : 0
+            smoothedSpeed = smoothedSpeed == 0 ? instant : smoothedSpeed * 0.6 + instant * 0.4
+            lastBytes = bytes
+            lastTime = now
+        }
+        let elapsed = max(now.timeIntervalSince(start), 0.001)
+        if smoothedSpeed <= 0, elapsed > 0.5 {
+            smoothedSpeed = Double(bytes) / elapsed
+        }
+        guard smoothedSpeed > 0 else { return }
+
+        if state.isPaused {
+            metaLeftLabel.stringValue = L("已暂停")
+            metaRightLabel.stringValue = ""
+            return
+        }
+        metaLeftLabel.stringValue = L("速度: \(Self.formatSpeed(smoothedSpeed))")
+        let remaining = Double(max(0, totalBytes - bytes)) / smoothedSpeed
+        metaRightLabel.stringValue = L("剩余时间: \(Self.formatTime(remaining))")
+    }
+
+    private func applyCompletedStyle() {
+        badgeView.tint = .systemGreen
+        badgeIcon.image = Self.symbol("checkmark.circle.fill", size: 20)
+        badgeIcon.contentTintColor = .systemGreen
+        titleLabel.stringValue = L(isMove ? "移动完成" : "复制完成")
+        percentLabel.stringValue = "100%"
+        progressBar.tint = .systemGreen
+        progressBar.fraction = 1
+
+        let elapsed = max(Date().timeIntervalSince(startTime ?? Date()), 0.001)
+        let average = Double(totalBytes) / elapsed
+        metaLeftLabel.stringValue = L("共 \(Self.formatSize(totalBytes))")
+        metaRightLabel.stringValue = average > 0 ? L("平均 \(Self.formatSpeed(average))") : ""
+
+        fileNameLabel.stringValue = L("所有项目已完成")
+        fileCountLabel.stringValue = L("\(itemCount) / \(itemCount) 个项目")
+        fileIcon.image = Self.symbol("checkmark.circle.fill", size: 13)
+        fileIcon.contentTintColor = .systemGreen
+        pauseButton.isHidden = true
+        cancelButton.title = L("完成")
+    }
+
+    static func formatSize(_ bytes: Int64) -> String {
+        let value = Double(bytes)
+        if value >= 1024 * 1024 * 1024 {
+            return String(format: "%.2f GB", value / (1024 * 1024 * 1024))
+        } else if value >= 1024 * 1024 {
+            return String(format: "%.1f MB", value / (1024 * 1024))
+        } else if value >= 1024 {
+            return String(format: "%.0f KB", value / 1024)
+        }
+        return String(format: "%.0f B", value)
+    }
+
+    // MARK: - 格式化
 
     static func formatSpeed(_ bytesPerSec: Double) -> String {
         if bytesPerSec >= 1024 * 1024 * 1024 {
