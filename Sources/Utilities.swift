@@ -1629,6 +1629,100 @@ extension ShellPath {
 }
 
 enum FileOperations {
+
+    // MARK: - SMB 挂载点上的复制/移动
+    // macOS 27 上 FileManager.copyItem/moveItem 对 smbfs 挂载目录会误报
+    // "没有访问 XXX 的许可"（底层 rename/copyfile 被 SMB 客户端拒绝），
+    // 而 Data/InputStream 直接读写文件正常。对 SMB 路径改用流式复制 + 删除。
+
+    /// 路径是否位于 smbfs 挂载点上（解析 /sbin/mount 输出，缓存 2 秒避免频繁起进程）
+    static func isSMBPath(_ url: URL) -> Bool {
+        let path = url.standardizedFileURL.path
+        let now = Date()
+        if let cached = smbMountCache, now.timeIntervalSince(cached.time) < 2 {
+            return cached.roots.contains { path.hasPrefix($0) }
+        }
+        var roots: [String] = []
+        let task = Process()
+        task.launchPath = "/sbin/mount"
+        let pipe = Pipe()
+        task.standardOutput = pipe
+        try? task.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        let text = String(data: data, encoding: .utf8) ?? ""
+        for line in text.split(separator: "\n") where line.contains("(smbfs") {
+            // 形如 "... on /path/to/mount (smbfs, ...)"
+            if let onRange = line.range(of: " on "), let parenRange = line.range(of: " (smbfs") {
+                let mountPoint = String(line[onRange.upperBound..<parenRange.lowerBound])
+                roots.append(mountPoint)
+            }
+        }
+        smbMountCache = (now, roots)
+        return roots.contains { path.hasPrefix($0) }
+    }
+
+    private static var smbMountCache: (time: Date, roots: [String])?
+
+    /// 流式复制单个文件（绕开 FileManager.copyItem）
+    private static func streamFile(from src: URL, to dst: URL) throws {
+        let input = InputStream(url: src)
+        let output = OutputStream(url: dst, append: false)
+        guard let input, let output else { throw NSError(domain: "FileOperations", code: 1) }
+        input.open(); output.open()
+        defer { input.close(); output.close() }
+        var buffer = [UInt8](repeating: 0, count: 256 * 1024)
+        while input.hasBytesAvailable {
+            let n = input.read(&buffer, maxLength: buffer.count)
+            if n == 0 { break }
+            if n < 0 { throw input.streamError ?? NSError(domain: "FileOperations", code: 2) }
+            var written = 0
+            while written < n {
+                let w = output.write(buffer, maxLength: n - written)
+                if w <= 0 { throw output.streamError ?? NSError(domain: "FileOperations", code: 3) }
+                written += w
+            }
+        }
+        if let err = output.streamError { throw err }
+    }
+
+    /// 递归复制（文件/目录/符号链接），不依赖 FileManager.copyItem
+    private static func copyRobust(from src: URL, to dst: URL) throws {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: src.path, isDirectory: &isDir) else {
+            throw NSError(domain: "FileOperations", code: 4)
+        }
+        if isDir.boolValue {
+            try fm.createDirectory(at: dst, withIntermediateDirectories: true, attributes: nil)
+            let children = try fm.contentsOfDirectory(at: src, includingPropertiesForKeys: nil, options: [])
+            for child in children {
+                try copyRobust(from: child, to: dst.appendingPathComponent(child.lastPathComponent))
+            }
+        } else if let link = try? fm.destinationOfSymbolicLink(atPath: src.path) {
+            try? fm.createSymbolicLink(atPath: dst.path, withDestinationPath: link)
+        } else {
+            try streamFile(from: src, to: dst)
+        }
+    }
+
+    /// 移动：流式复制后删除源（用于 SMB 路径，绕开 moveItem 的权限误报）
+    static func moveRobust(from src: URL, to dst: URL) throws {
+        try copyRobust(from: src, to: dst)
+        try FileManager.default.removeItem(at: src)
+    }
+
+    /// 根据是否 SMB 挂载点选择实现
+    static func moveOrCopy(_ src: URL, to dst: URL, move: Bool) throws {
+        if isSMBPath(dst) || isSMBPath(src) {
+            try copyRobust(from: src, to: dst)
+            if move { try FileManager.default.removeItem(at: src) }
+        } else if move {
+            try FileManager.default.moveItem(at: src, to: dst)
+        } else {
+            try FileManager.default.copyItem(at: src, to: dst)
+        }
+    }
+
     static func uniqueURL(for url: URL) -> URL {
         if !FileManager.default.fileExists(atPath: url.path) { return url }
         let base = url.deletingPathExtension().lastPathComponent
@@ -1745,11 +1839,7 @@ enum FileOperations {
                     if FileManager.default.fileExists(atPath: destination.path) && overwrite {
                         try FileManager.default.removeItem(at: destination)
                     }
-                    if effectiveMove {
-                        try FileManager.default.moveItem(at: url, to: destination)
-                    } else {
-                        try FileManager.default.copyItem(at: url, to: destination)
-                    }
+                    try FileOperations.moveOrCopy(url, to: destination, move: effectiveMove)
                     results.append(destination)
                     pairs.append((url, destination))
                 }

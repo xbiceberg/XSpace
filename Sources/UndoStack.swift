@@ -87,9 +87,9 @@ enum UndoIO {
             )
             if FileManager.default.fileExists(atPath: destination.path) {
                 let free = FileOperations.uniqueURL(for: destination)
-                try FileManager.default.moveItem(at: source, to: free)
+                try FileOperations.moveOrCopy(source, to: free, move: true)
             } else {
-                try FileManager.default.moveItem(at: source, to: destination)
+                try FileOperations.moveOrCopy(source, to: destination, move: true)
             }
             return true
         } catch {
