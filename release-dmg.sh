@@ -61,8 +61,13 @@ echo "    $(basename "$DMG")  $(stat -f "%z" "$DMG") 字节，校验通过"
 echo "==> 2/3 创建/覆盖 Release"
 TOKEN=$(printf "protocol=https\nhost=github.com\n\n" | git credential-osxkeychain get 2>/dev/null | sed -n 's/^password=//p')
 [ -n "$TOKEN" ] || { echo "取不到 GitHub token（git credential-osxkeychain）"; exit 1; }
-# 环境代理下 LibreSSL 走 HTTP/2 会报 SSL_ERROR_SYSCALL，强制 HTTP/1.1（与 git push 同理）
-CURL=(curl -sS --http1.1 -H "Authorization: token ${TOKEN}" -H "Accept: application/vnd.github+json")
+# 不同网络环境下代理对 HTTP 版本的兼容性会变：先探测默认的 HTTP/2，失败再退回 HTTP/1.1
+CURL_AUTH=(-H "Authorization: token ${TOKEN}" -H "Accept: application/vnd.github+json")
+if curl -sS -o /dev/null --max-time 12 -I https://api.github.com >/dev/null 2>&1; then
+  CURL=(curl -sS "${CURL_AUTH[@]}")
+else
+  CURL=(curl -sS --http1.1 "${CURL_AUTH[@]}")
+fi
 
 "${CURL[@]}" "${API}/releases/tags/${TAG}?t=$(date +%s)" -o "$REL_JSON"
 if python3 -c "import json,sys; d=json.load(open('$REL_JSON')); sys.exit(0 if 'id' in d else 1)"; then
