@@ -1959,52 +1959,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
         let titleFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
 
-        // 卡片一：窗口布局（6 个单选项，紧凑排布）
-        view.addSubview(SettingCardView(frame: NSRect(x: 8, y: 398, width: 528, height: 158)))
-        let title = makeLabel(L("窗口布局"), frame: NSRect(x: 34, y: 532, width: 76, height: 20), alignment: .right)
+        // 卡片一：窗口布局（6 个单选项）
+        view.addSubview(SettingCardView(frame: NSRect(x: 8, y: 356, width: 528, height: 206)))
+        let title = makeLabel(L("窗口布局"), frame: NSRect(x: 34, y: 538, width: 76, height: 20), alignment: .right)
         title.font = titleFont
         view.addSubview(title)
         let hint = makeLabel(L("选择主窗口的窗格数量与排列方式，切换后立即应用"),
-                             frame: NSRect(x: 116, y: 532, width: 400, height: 20))
+                             frame: NSRect(x: 116, y: 538, width: 400, height: 20))
         hint.font = NSFont.systemFont(ofSize: 11)
         hint.textColor = .secondaryLabelColor
         view.addSubview(hint)
 
         for (index, layout) in PaneLayout.allCases.enumerated() {
-            let y = 508 - CGFloat(index) * 22
+            let y = 506 - CGFloat(index) * 28
             let radio = NSButton(radioButtonWithTitle: layout.title,
                                  target: self, action: #selector(layoutRadioChanged(_:)))
-            radio.frame = NSRect(x: 116, y: y, width: 340, height: 22)
+            radio.frame = NSRect(x: 116, y: y, width: 340, height: 24)
             radio.tag = index
             radio.state = AppSettings.paneLayout == layout ? .on : .off
             view.addSubview(radio)
             layoutRadios.append(radio)
         }
 
-        // 卡片二：新窗口
-        view.addSubview(SettingCardView(frame: NSRect(x: 8, y: 278, width: 528, height: 100)))
-        let newWindowTitle = makeLabel(L("新窗口"), frame: NSRect(x: 34, y: 350, width: 76, height: 20), alignment: .right)
-        newWindowTitle.font = titleFont
-        view.addSubview(newWindowTitle)
-        let newWindowHint = makeLabel(L("在文件夹上右键选择「新窗口打开」，会以单窗口形式弹出独立窗口，关闭它不影响主程序。"),
-                                      frame: NSRect(x: 116, y: 300, width: 400, height: 36))
-        newWindowHint.font = NSFont.systemFont(ofSize: 11)
-        newWindowHint.textColor = .secondaryLabelColor
-        newWindowHint.lineBreakMode = .byWordWrapping
-        newWindowHint.maximumNumberOfLines = 2
-        view.addSubview(newWindowHint)
-
-        // 卡片三：网络 NAS（原独立 NAS 页并入此处）
-        view.addSubview(SettingCardView(frame: NSRect(x: 8, y: 8, width: 528, height: 252)))
-        let nasTitle = makeLabel(L("网络 NAS"), frame: NSRect(x: 34, y: 228, width: 76, height: 20), alignment: .right)
+        // 卡片二：网络 NAS（原独立 NAS 页并入此处）
+        view.addSubview(SettingCardView(frame: NSRect(x: 8, y: 8, width: 528, height: 330)))
+        let nasTitle = makeLabel(L("网络 NAS"), frame: NSRect(x: 34, y: 306, width: 76, height: 20), alignment: .right)
         nasTitle.font = titleFont
         view.addSubview(nasTitle)
         let nasHint = makeLabel(L("添加后可在侧边栏「位置」访问，每 5 秒静默重连"),
-                                frame: NSRect(x: 116, y: 228, width: 400, height: 20))
+                                frame: NSRect(x: 116, y: 306, width: 400, height: 20))
         nasHint.font = NSFont.systemFont(ofSize: 11)
         nasHint.textColor = .secondaryLabelColor
         view.addSubview(nasHint)
-        let nasView = NASSettingsView(frame: NSRect(x: 28, y: 28, width: 488, height: 190))
+        let nasView = NASSettingsView(frame: NSRect(x: 28, y: 28, width: 488, height: 262))
         view.addSubview(nasView)
 
         let item = NSTabViewItem(identifier: "layout")

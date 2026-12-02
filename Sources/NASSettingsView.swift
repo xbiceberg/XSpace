@@ -10,6 +10,8 @@ final class NASSettingsView: NSView {
     private let removeButton = NSButton()
     private let hintLabel = NSTextField(labelWithString: "")
     private var mounts: [NASMount] = []
+    // 必须强引用向导：NSButton.target 是弱引用，局部变量释放后「检测」等按钮会全部失效
+    private var wizard: NASWizard?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -84,10 +86,19 @@ final class NASSettingsView: NSView {
         let wizard = NASWizard { [weak self] in
             self?.reload()
         }
+        self.wizard = wizard
         guard let sheet = wizard.window else { return }
         if let parent = window {
-            parent.beginSheet(sheet) { _ in }
+            parent.beginSheet(sheet) { [weak self] _ in
+                self?.wizard = nil
+            }
         } else {
+            // 非 sheet 场景下结束时也释放强引用
+            NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification, object: sheet, queue: .main
+            ) { [weak self] _ in
+                self?.wizard = nil
+            }
             sheet.makeKeyAndOrderFront(nil)
         }
     }
@@ -132,6 +143,14 @@ extension NASSettingsView: NSTableViewDataSource, NSTableViewDelegate {
 
 // MARK: - 添加 NAS 向导
 
+/// sheet 弹出时没有标题栏红绿灯，用自定义 contentView 捕获 Esc 关闭
+private final class NASWizardContentView: NSView {
+    var onCancel: (() -> Void)?
+    override func cancelOperation(_ sender: Any?) {
+        onCancel?()
+    }
+}
+
 final class NASWizard: NSObject {
     var window: NSWindow?
     private var host = ""
@@ -150,6 +169,7 @@ final class NASWizard: NSObject {
     private let progress = NSProgressIndicator()
     private let backButton = NSButton()
     private let nextButton = NSButton()
+    private let cancelButton = NSButton()
 
     private enum Step { case host, credentials, shares }
     private var step: Step = .host
@@ -161,6 +181,9 @@ final class NASWizard: NSObject {
                            styleMask: [.titled, .closable], backing: .buffered, defer: false)
         win.title = L("添加 NAS")
         win.isReleasedWhenClosed = false
+        let content = NASWizardContentView(frame: NSRect(x: 0, y: 0, width: 460, height: 340))
+        content.onCancel = { [weak self] in self?.close() }
+        win.contentView = content
         window = win
         build()
         showStep(.host)
@@ -212,6 +235,13 @@ final class NASWizard: NSObject {
         nextButton.target = self
         nextButton.action = #selector(next)
         content.addSubview(nextButton)
+
+        // sheet 弹出时窗口不显示标题栏红绿灯，必须提供显式「取消」按钮
+        cancelButton.title = L("取消")
+        cancelButton.bezelStyle = .rounded
+        cancelButton.target = self
+        cancelButton.action = #selector(cancelWizard)
+        content.addSubview(cancelButton)
     }
 
     private func showStep(_ newStep: Step) {
@@ -222,8 +252,9 @@ final class NASWizard: NSObject {
         messageLabel.frame = NSRect(x: 24, y: 250, width: w - 48, height: 40)
         backButton.frame = NSRect(x: 24, y: 20, width: 80, height: 28)
         backButton.isHidden = (newStep == .host)
+        cancelButton.frame = NSRect(x: w - 192, y: 20, width: 80, height: 28)
         nextButton.frame = NSRect(x: w - 104, y: 20, width: 80, height: 28)
-        progress.frame = NSRect(x: w - 140, y: 24, width: 20, height: 20)
+        progress.frame = NSRect(x: w - 228, y: 24, width: 20, height: 20)
 
         inputField.isHidden = true
         passwordField.isHidden = true
@@ -269,6 +300,11 @@ final class NASWizard: NSObject {
         if busy { progress.startAnimation(nil) } else { progress.stopAnimation(nil) }
         nextButton.isEnabled = !busy
         backButton.isEnabled = !busy
+        cancelButton.isEnabled = !busy
+    }
+
+    @objc private func cancelWizard() {
+        close()
     }
 
     @objc private func back() {
