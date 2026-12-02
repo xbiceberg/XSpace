@@ -91,6 +91,8 @@ final class IconCollectionView: NSCollectionView {
     /// 单击：索引、点击前是否已选中、点击位置（用于“再点一次文件名即重命名”）
     var onSingleClickItem: ((IndexPath, Bool, NSPoint) -> Void)?
     var onContextMenu: ((NSEvent) -> Void)?
+    /// 选择可能在一次鼠标/键盘事件里变化（单击、Shift、右键、框选），事件结束后统一刷新状态栏
+    var onSelectionChanged: (() -> Void)?
     weak var pane: PaneViewController?
     /// 本次按下鼠标是否真的开始了拖拽（由拖拽数据源回调置位）
     var dragDidStart = false
@@ -155,7 +157,10 @@ final class IconCollectionView: NSCollectionView {
         let delayedOrdering = orderingDelayed
         orderingDelayed = false
         dragDidStart = false
-        defer { finishDelayedWindowOrdering(of: self, delayed: delayedOrdering, dragDidStart: dragDidStart) }
+        defer {
+            finishDelayedWindowOrdering(of: self, delayed: delayedOrdering, dragDidStart: dragDidStart)
+            onSelectionChanged?()
+        }
 
         // Windows 风格：按住 Shift 点击时，选中锚点到当前 item 的连续区间
         if shiftHeld, let indexPath, let anchor = shiftAnchorItem {
@@ -183,11 +188,17 @@ final class IconCollectionView: NSCollectionView {
 
     override func rightMouseDown(with event: NSEvent) {
         onActivate?()
+        defer { onSelectionChanged?() }
         if let onContextMenu {
             onContextMenu(event)
         } else {
             super.rightMouseDown(with: event)
         }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        defer { onSelectionChanged?() }
+        super.keyDown(with: event)
     }
 }
 
@@ -798,6 +809,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     private let tableView = PaneTableView()
     private let collectionView = IconCollectionView(frame: .zero)
     private let statusLabel = NSTextField(labelWithString: "")
+    /// 状态栏右侧：选中单个文件时显示该文件大小，否则显示当前目录内所有非文件夹文件的总大小
+    private let sizeStatusLabel = NSTextField(labelWithString: "")
     private var isActivePane = false
     private var lastWallpaperSize: NSSize = .zero
     private var lastGridWidth: CGFloat = 0
@@ -1036,6 +1049,12 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         statusLabel.autoresizingMask = []
         containerView.addSubview(statusLabel)
 
+        sizeStatusLabel.font = NSFont.systemFont(ofSize: 10)
+        sizeStatusLabel.textColor = .secondaryLabelColor
+        sizeStatusLabel.alignment = .right
+        sizeStatusLabel.autoresizingMask = []
+        containerView.addSubview(sizeStatusLabel)
+
         configureTableView()
         configureCollectionView()
         applyViewMode()
@@ -1043,11 +1062,13 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         // 保证工具栏和状态栏始终盖在滚动区域之上
         containerView.addSubview(headerView)
         containerView.addSubview(statusLabel)
+        containerView.addSubview(sizeStatusLabel)
         headerView.translatesAutoresizingMaskIntoConstraints = true
         toolbarView.translatesAutoresizingMaskIntoConstraints = true
         pathBarView.translatesAutoresizingMaskIntoConstraints = true
         scrollView.translatesAutoresizingMaskIntoConstraints = true
         statusLabel.translatesAutoresizingMaskIntoConstraints = true
+        sizeStatusLabel.translatesAutoresizingMaskIntoConstraints = true
     }
 
     private func makeToolbarButton(symbol: String, toolTip: String, action: Selector) -> NSButton {
@@ -1306,6 +1327,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             self?.handleItemRepeatClick(indexPath: indexPath, wasSelected: wasSelected, point: point)
         }
         collectionView.onActivate = { [weak self] in self?.activate() }
+        collectionView.onSelectionChanged = { [weak self] in self?.refreshStatus() }
         collectionView.onContextMenu = { [weak self] event in
             guard let self else { return }
             let point = self.collectionView.convert(event.locationInWindow, from: nil)
@@ -1339,10 +1361,11 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
                             minimumHeight: collectionView.collectionViewLayout?.collectionViewContentSize.height ?? 0)
             collectionView.reloadData()
         }
+        sizeStatusLabel.isHidden = isList
         setActionButton(iconModeButton, highlighted: !isList)
         setActionButton(listModeButton, highlighted: isList)
         setActionButton(hiddenButton, highlighted: AppSettings.showHiddenFiles)
-        statusLabel.stringValue = statusText()
+        refreshStatus()
     }
 
     /// 设置的修饰键 + 滚轮调整当前窗格图标大小（40-256），实时生效并持久化
@@ -1430,6 +1453,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         layoutToolbarContent()
 
         statusLabel.frame = NSRect(x: 10, y: 2, width: max(0, w - 20), height: 14)
+        sizeStatusLabel.frame = statusLabel.frame
         scrollView.frame = NSRect(x: 0, y: 18, width: w, height: max(0, h - 56))
 
         if viewMode == .list {
@@ -1570,7 +1594,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         if viewMode == .list { tableView.reloadData() } else { collectionView.reloadData() }
         // 重载后行高 / 列位置可能变化，重命名框跟着重新贴合
         DispatchQueue.main.async { [weak self] in self?.refreshInlineRenameFrame() }
-        statusLabel.stringValue = statusText()
+        refreshStatus()
     }
 
     private var transientStatus: String?
@@ -1585,7 +1609,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             guard let self, self.transientStatus == text else { return }
             self.transientStatus = nil
             self.transientStatusUntil = nil
-            self.statusLabel.stringValue = self.statusText()
+            self.refreshStatus()
         }
     }
 
@@ -1593,12 +1617,33 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         if let text = transientStatus, let until = transientStatusUntil, Date() < until { return text }
         let selected = selectedURLs().count
         var base = L("\(displayedItems.count) 个项目")
-        // 汇总「文件夹以外」的文件总大小：.app 视为单个文件，普通文件夹不计入。
-        let fileBytes = displayedItems.reduce(Int64(0)) { $0 + ($1.isDirectory ? 0 : $1.size) }
-        if fileBytes > 0 {
-            base += L(" · 文件 \(FileSizeFormatter.string(fileBytes))")
+        // 列表模式本来就有「大小」列，沿用原来把目录汇总放在左侧的写法；
+        // 图标模式的总大小移到右侧 sizeStatusLabel。
+        if viewMode == .list {
+            let bytes = displayedItems.reduce(Int64(0)) { $0 + ($1.isDirectory ? 0 : $1.size) }
+            if bytes > 0 { base += L(" · 文件 \(FileSizeFormatter.string(bytes))") }
         }
         return selected > 0 ? L("\(base) · 已选择 \(selected) 项") : base
+    }
+
+    /// 状态栏右侧的大小：选中单个文件时显示该文件大小，
+    /// 未选中（含刚进入目录）时显示当前目录内「文件夹以外」所有文件的总大小。
+    /// .app 视为单个文件，普通文件夹不计入。
+    private func statusSizeText() -> String {
+        let selected = selectedURLs()
+        if selected.count == 1, let url = selected.first,
+           let item = displayedItems.first(where: { $0.url == url }), !item.isDirectory {
+            return FileSizeFormatter.string(item.size)
+        }
+        let sources = selected.isEmpty ? displayedItems : displayedItems.filter { selected.contains($0.url) }
+        let bytes = sources.reduce(Int64(0)) { $0 + ($1.isDirectory ? 0 : $1.size) }
+        return bytes > 0 ? L("文件 \(FileSizeFormatter.string(bytes))") : ""
+    }
+
+    /// 状态栏左侧计数 + 右侧大小一起刷新，避免只更新一边出现旧数据
+    private func refreshStatus() {
+        statusLabel.stringValue = statusText()
+        sizeStatusLabel.stringValue = statusSizeText()
     }
 
     @objc func refresh() {
@@ -1822,7 +1867,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     @objc private func pathEditFieldCancelled() {
         endPathBarEditing()
-        statusLabel.stringValue = statusText()
+        refreshStatus()
     }
 
     @objc func setAsDefaultPath() {
@@ -1918,12 +1963,12 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         } else {
             collectionView.selectItems(at: [IndexPath(item: index, section: 0)], scrollPosition: .centeredVertically)
         }
-        statusLabel.stringValue = statusText()
+        refreshStatus()
     }
 
     @objc func selectAllItems() {
         if viewMode == .list { tableView.selectAll(nil) } else { collectionView.selectAll(nil) }
-        statusLabel.stringValue = statusText()
+        refreshStatus()
     }
 
     @objc func invertSelection() {
@@ -1939,7 +1984,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             collectionView.deselectAll(nil)
             collectionView.selectItems(at: indexPaths, scrollPosition: [])
         }
-        statusLabel.stringValue = statusText()
+        refreshStatus()
     }
 
     // MARK: - 文件操作
@@ -2195,12 +2240,12 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             let responder: NSResponder = viewMode == .list ? tableView : collectionView
             view.window?.makeFirstResponder(responder)
         }
-        statusLabel.stringValue = statusText()
+        refreshStatus()
     }
 
     private func performRename(_ url: URL, to newName: String) {
         var name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { statusLabel.stringValue = statusText(); return }
+        guard !name.isEmpty else { refreshStatus(); return }
         // 扩展名在界面上被隐藏时，输入框里只有主干名字，提交时要把原后缀补回来，
         // 否则「IA-STP」会被保存成没有后缀的文件（.app 与 .mmap 都属于这种情况）
         let originalExtension = url.pathExtension
@@ -2215,7 +2260,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
                   (name as NSString).pathExtension.isEmpty {
             name += "." + originalExtension
         }
-        guard name != url.lastPathComponent else { statusLabel.stringValue = statusText(); return }
+        guard name != url.lastPathComponent else { refreshStatus(); return }
         let destination = url.deletingLastPathComponent().appendingPathComponent(name)
         guard !FileManager.default.fileExists(atPath: destination.path) else {
             Dialog.alert(title: L("重命名失败"), message: L("已存在同名项目。"), window: view.window)
@@ -2768,7 +2813,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        statusLabel.stringValue = statusText()
+        refreshStatus()
     }
 
     func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
@@ -2951,7 +2996,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         if let url {
             statusLabel.stringValue = L("松开即移入") + "「\(url.lastPathComponent)」"
         } else {
-            statusLabel.stringValue = statusText()
+            refreshStatus()
         }
     }
 
@@ -3044,11 +3089,11 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
-        statusLabel.stringValue = statusText()
+        refreshStatus()
     }
 
     func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
-        statusLabel.stringValue = statusText()
+        refreshStatus()
     }
 
     func collectionView(_ collectionView: NSCollectionView, menuForEvent event: NSEvent) -> NSMenu? {

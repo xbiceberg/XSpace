@@ -12,6 +12,7 @@ enum Localization {
         " · # 个将被重命名": "· # will be renamed",
         " · # 个有问题": "· # questions",
         " · 文件 #": "· File #",
+        "文件 #": "File #",
         "#\n\n已复制到剪贴板。": "#\n\n has been copied to the clipboard.",
         "# · 已选择 # 项": "# · # items selected",
         "# 个窗格 · 未设置自定义壁纸时使用全局壁纸": "# panes · Use global wallpaper when no custom wallpaper is set",
