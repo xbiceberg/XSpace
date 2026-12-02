@@ -20,7 +20,7 @@ BODY_JSON="/tmp/xspace-body.json"
 BUILT_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
 [ -n "$BUILT_VER" ] || { echo "无法读取产物版本号"; exit 1; }
 if [ "$BUILT_VER" != "$VERSION" ]; then
-  echo "产物版本 $BUILT_VER，发布版本 $VERSION（打包时改写 DMG 内的 Info.plist，不改源码）"
+  echo "产物版本 ${BUILT_VER}，发布版本 ${VERSION}（打包时改写 DMG 内的 Info.plist，不改源码）"
 fi
 
 # Release 说明（新建/覆盖都用同一份，保证覆盖后说明也是最新的）
