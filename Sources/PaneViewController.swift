@@ -1011,7 +1011,9 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         scrollView.pane = self
         scrollView.autoresizingMask = []
         scrollView.hasVerticalScroller = true
-        scrollView.hasHorizontalScroller = true
+        // 列表列宽 / 图标网格都按可见区宽度自适应，内容永远不会横向溢出；
+        // 开启横向滚动条只会在状态栏上方凭空冒出一条滚动条（鼠标靠近时显示、点击后变粗）。
+        scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = false
@@ -1312,14 +1314,14 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         if isList {
             collectionView.removeFromSuperview()
             scrollView.documentView = tableView
-            tableView.frame = scrollView.bounds
+            tableView.frame = scrollView.contentView.bounds
             lastListPaneWidth = 0
             updateListColumnWidthsIfNeeded(force: true)
             tableView.reloadData()
         } else {
             tableView.removeFromSuperview()
             scrollView.documentView = collectionView
-            collectionView.frame = scrollView.bounds
+            collectionView.frame = scrollView.contentView.bounds
             collectionView.reloadData()
         }
         setActionButton(iconModeButton, highlighted: !isList)

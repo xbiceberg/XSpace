@@ -2038,54 +2038,69 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // 内容比视口高一点，给合并卡片（磁盘容量 / Language / 截图）留完整空间
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 570))
         let titleFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        let rowFont = NSFont.systemFont(ofSize: 13)
 
-        // 合并卡片：磁盘容量 / Language / 截图保存目录（压缩高度，把空间让给快速访问列表）
-        view.addSubview(SettingCardView(frame: NSRect(x: 8, y: 424, width: 528, height: 140)))
+        // 统一网格：卡片左右各留 20pt，标签列右对齐到 x=148，控件列从 x=160 起，右边界 x=516
+        let cardX: CGFloat = 8
+        let cardW: CGFloat = 528
+        let labelX: CGFloat = 28          // 标签列左边
+        let labelW: CGFloat = 120         // 标签列宽度（右对齐后右边缘 = 148）
+        let controlX: CGFloat = 160       // 控件列左边
+        let rightEdge: CGFloat = 516      // 控件列右边界
+        let rowH: CGFloat = 26            // 主控件行高
+        let labelInset: CGFloat = 3       // 20pt 标签在 26pt 行内垂直居中
+
+        // 卡片一：磁盘容量 / Language / 截图保存目录（y 406...564，高 158）
+        view.addSubview(SettingCardView(frame: NSRect(x: cardX, y: 406, width: cardW, height: 158)))
 
         // 磁盘容量
-        let capacityTitle = makeLabel(L("磁盘容量"), frame: NSRect(x: 34, y: 540, width: 132, height: 20), alignment: .right)
-        capacityTitle.font = titleFont
+        let capacityRowY: CGFloat = 526
+        let capacityTitle = makeLabel(L("磁盘容量"), frame: NSRect(x: labelX, y: capacityRowY + labelInset, width: labelW, height: 20), alignment: .right)
+        capacityTitle.font = rowFont
         view.addSubview(capacityTitle)
-        let capacityPopup = NSPopUpButton(frame: NSRect(x: 180, y: 536, width: 160, height: 26), pullsDown: false)
+        let capacityPopup = NSPopUpButton(frame: NSRect(x: controlX, y: capacityRowY, width: 170, height: rowH), pullsDown: false)
         capacityPopup.addItems(withTitles: [L("可用容量"), L("已使用容量")])
         capacityPopup.selectItem(at: AppSettings.sidebarCapacityMode == .used ? 1 : 0)
         capacityPopup.target = self
         capacityPopup.action = #selector(changeSidebarCapacityMode(_:))
         view.addSubview(capacityPopup)
         let capacityHint = makeLabel(L("侧边栏磁盘名称右侧显示可用或已使用容量"),
-                                     frame: NSRect(x: 34, y: 516, width: 496, height: 16))
+                                     frame: NSRect(x: controlX, y: capacityRowY - 18, width: rightEdge - controlX, height: 15))
         capacityHint.font = NSFont.systemFont(ofSize: 11)
         capacityHint.textColor = .tertiaryLabelColor
         view.addSubview(capacityHint)
 
         // Language
-        let languageTitle = makeLabel("Language", frame: NSRect(x: 34, y: 502, width: 132, height: 20), alignment: .right)
-        languageTitle.font = titleFont
+        let languageRowY: CGFloat = 472
+        let languageTitle = makeLabel("Language", frame: NSRect(x: labelX, y: languageRowY + labelInset, width: labelW, height: 20), alignment: .right)
+        languageTitle.font = rowFont
         view.addSubview(languageTitle)
-        let languagePopup = NSPopUpButton(frame: NSRect(x: 180, y: 498, width: 160, height: 26), pullsDown: false)
+        let languagePopup = NSPopUpButton(frame: NSRect(x: controlX, y: languageRowY, width: 170, height: rowH), pullsDown: false)
         languagePopup.addItems(withTitles: ["中文", "English"])
         languagePopup.selectItem(at: AppSettings.language == .english ? 1 : 0)
         languagePopup.target = self
         languagePopup.action = #selector(languageChanged(_:))
         view.addSubview(languagePopup)
         let languageHint = makeLabel(L("切换语言后需要重新启动 XSpace 才会完全生效"),
-                                     frame: NSRect(x: 34, y: 478, width: 496, height: 16))
+                                     frame: NSRect(x: controlX, y: languageRowY - 18, width: rightEdge - controlX, height: 15))
         languageHint.font = NSFont.systemFont(ofSize: 11)
         languageHint.textColor = .tertiaryLabelColor
         view.addSubview(languageHint)
 
         // 截图保存目录（快捷键在「快捷键」页）
-        view.addSubview(makeLabel(L("截图保存目录"), frame: NSRect(x: 34, y: 447, width: 132, height: 20), alignment: .right))
+        let shotRowY: CGFloat = 418
+        view.addSubview(makeLabel(L("截图保存目录"), frame: NSRect(x: labelX, y: shotRowY + labelInset, width: labelW, height: 20), alignment: .right))
         let chooseDirectory = NSButton(title: L("选择…"), target: self, action: #selector(chooseScreenshotDirectory))
-        chooseDirectory.frame = NSRect(x: 180, y: 444, width: 80, height: 26)
+        chooseDirectory.frame = NSRect(x: controlX, y: shotRowY, width: 80, height: rowH)
         chooseDirectory.bezelStyle = .rounded
         view.addSubview(chooseDirectory)
         let defaultDirectory = NSButton(title: L("默认"), target: self, action: #selector(resetScreenshotDirectory))
-        defaultDirectory.frame = NSRect(x: 268, y: 444, width: 64, height: 26)
+        defaultDirectory.frame = NSRect(x: controlX + 88, y: shotRowY, width: 64, height: rowH)
         defaultDirectory.bezelStyle = .rounded
         view.addSubview(defaultDirectory)
         let directoryLabel = makeLabel(AppSettings.screenshotDirectory.path,
-                                       frame: NSRect(x: 340, y: 447, width: 190, height: 20),
+                                       frame: NSRect(x: controlX + 160, y: shotRowY + 3,
+                                                     width: rightEdge - (controlX + 160), height: 20),
                                        alignment: .right)
         directoryLabel.font = NSFont.systemFont(ofSize: 11)
         directoryLabel.textColor = .secondaryLabelColor
@@ -2094,45 +2109,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         view.addSubview(directoryLabel)
         screenshotDirectoryLabel = directoryLabel
 
-        // 文件操作：两列两行，压缩高度
-        view.addSubview(SettingCardView(frame: NSRect(x: 8, y: 308, width: 528, height: 100)))
-        let fileTitle = makeLabel(L("文件操作"), frame: NSRect(x: 34, y: 380, width: 132, height: 20), alignment: .right)
-        fileTitle.font = titleFont
+        // 卡片二：文件操作（y 316...390，高 74）—— 标题与两行复选框同栏
+        view.addSubview(SettingCardView(frame: NSRect(x: cardX, y: 316, width: cardW, height: 74)))
+        let fileTitle = makeLabel(L("文件操作"), frame: NSRect(x: labelX, y: 356, width: labelW, height: 20), alignment: .right)
+        fileTitle.font = rowFont
         view.addSubview(fileTitle)
+        let colGap: CGFloat = 8
+        let checkW = (rightEdge - controlX - colGap) / 2
         let hidden = NSButton(checkboxWithTitle: L("显示隐藏文件"), target: self, action: #selector(toggleHiddenCheckbox(_:)))
-        hidden.frame = NSRect(x: 180, y: 348, width: 170, height: 22)
+        hidden.frame = NSRect(x: controlX, y: 356, width: checkW, height: 22)
         hidden.state = AppSettings.showHiddenFiles ? .on : .off
         let confirm = NSButton(checkboxWithTitle: L("移到废纸篓前确认"), target: self, action: #selector(toggleConfirmCheckbox(_:)))
-        confirm.frame = NSRect(x: 180, y: 322, width: 170, height: 22)
+        confirm.frame = NSRect(x: controlX, y: 328, width: checkW, height: 22)
         confirm.state = AppSettings.confirmBeforeTrash ? .on : .off
         let confirmDelete = NSButton(checkboxWithTitle: L("直接删除前确认"), target: self, action: #selector(toggleConfirmDeleteCheckbox(_:)))
-        confirmDelete.frame = NSRect(x: 350, y: 348, width: 170, height: 22)
+        confirmDelete.frame = NSRect(x: controlX + checkW + colGap, y: 356, width: checkW, height: 22)
         confirmDelete.state = AppSettings.confirmBeforeDelete ? .on : .off
         let sidebar = NSButton(checkboxWithTitle: L("启动时显示侧边栏"), target: self, action: #selector(toggleSidebarCheckbox(_:)))
-        sidebar.frame = NSRect(x: 350, y: 322, width: 170, height: 22)
+        sidebar.frame = NSRect(x: controlX + checkW + colGap, y: 328, width: checkW, height: 22)
         sidebar.state = AppSettings.sidebarVisible ? .on : .off
         [hidden, confirm, confirmDelete, sidebar].forEach { view.addSubview($0) }
 
-        // 快速访问：占满前两张卡片省出的高度
-        view.addSubview(SettingCardView(frame: NSRect(x: 8, y: 16, width: 528, height: 276)))
-        let quickTitle = makeLabel(L("快速访问"), frame: NSRect(x: 34, y: 264, width: 100, height: 20))
+        // 卡片三：快速访问（y 16...300，高 284）
+        view.addSubview(SettingCardView(frame: NSRect(x: cardX, y: 16, width: cardW, height: 284)))
+        let quickTitle = makeLabel(L("快速访问"), frame: NSRect(x: labelX, y: 268, width: 100, height: 20))
         quickTitle.font = titleFont
         view.addSubview(quickTitle)
-        let quickHint = makeLabel(L("选中后可用「上移 / 下移」调整侧边栏顺序"), frame: NSRect(x: 180, y: 264, width: 348, height: 20),
+        let quickHint = makeLabel(L("选中后可用「上移 / 下移」调整侧边栏顺序"),
+                                  frame: NSRect(x: 180, y: 268, width: rightEdge - 180, height: 20),
                                   alignment: .right)
         quickHint.font = NSFont.systemFont(ofSize: 11)
         quickHint.textColor = .tertiaryLabelColor
         view.addSubview(quickHint)
 
-        let quickView = QuickAccessSettingsView(frame: NSRect(x: 32, y: 52, width: 496, height: 204))
+        let quickView = QuickAccessSettingsView(frame: NSRect(x: labelX, y: 66, width: rightEdge - labelX, height: 192))
         view.addSubview(quickView)
 
         let reset = NSButton(title: L("恢复默认目录"), target: self, action: #selector(resetFromPreferences))
-        reset.frame = NSRect(x: 32, y: 20, width: 160, height: 28)
+        reset.frame = NSRect(x: labelX, y: 26, width: 160, height: 26)
         reset.bezelStyle = .rounded
         view.addSubview(reset)
 
-        let version = makeLabel("XSpace \(Self.appVersion)", frame: NSRect(x: 368, y: 24, width: 160, height: 16),
+        let version = makeLabel("XSpace \(Self.appVersion)", frame: NSRect(x: 340, y: 31, width: rightEdge - 340, height: 16),
                                 alignment: .right)
         version.font = NSFont.systemFont(ofSize: 10)
         version.textColor = .tertiaryLabelColor
