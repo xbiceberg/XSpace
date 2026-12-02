@@ -336,7 +336,12 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         }
 
         list.append(.header(L("位置")))
+        // NAS 挂载点在本 App 的 NASMounts 目录下，由下方 NAS 分支专门处理。
+        // 通用卷列表必须排除它，否则残留挂载（配置已删除但卸载失败）会以磁盘身份出现。
+        let nasMountRoot = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("XSpace/NASMounts", isDirectory: true).standardizedFileURL.path
         for volume in fm.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) ?? [] {
+            if volume.standardizedFileURL.path.hasPrefix(nasMountRoot + "/") { continue }
             let name = volume.lastPathComponent.isEmpty ? L("磁盘") : volume.lastPathComponent
             let ejectable = isEjectable(volume)
             let capacity = volumeCapacity(volume)
@@ -349,6 +354,18 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
                               ejectable: ejectable,
                               capacityText: capacityText, capacityToolTip: capacityToolTip,
                               capacityUsed: capacity?.used ?? 0))
+        }
+        // NAS 挂载点：并入「位置」分区，跟磁盘混在一起
+        let manager = NASManager.shared
+        for nas in AppSettings.nasMounts {
+            let path = manager.mountPath(for: nas)
+            // 若系统已把同一共享挂到 /Volumes（有权限的环境），跳过避免重复
+            let volumePath = "/Volumes/\(nas.share)"
+            if fm.fileExists(atPath: volumePath), manager.isSMBMounted(at: volumePath) { continue }
+            guard manager.isMounted(nas) else { continue }
+            let url = URL(fileURLWithPath: path)
+            // SMB 挂载点读不到本地文件系统容量，不显示容量条以免误导为 0 G
+            list.append(.item(nas.displayName, url, Symbol.image("externaldrive"), ejectable: true))
         }
         list.append(.item(L("废纸篓"), home.appendingPathComponent(".Trash"), Symbol.image("trash")))
         entries = list
@@ -501,10 +518,16 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
 
     private func ejectVolume(at row: Int) {
         guard row >= 0, row < entries.count, entries[row].canEject, let url = entries[row].url else { return }
-        do {
-            try NSWorkspace.shared.unmountAndEjectDevice(at: url)
-        } catch {
-            Dialog.alert(title: L("推出失败"), message: L("无法推出“\(url.lastPathComponent)”：\(error.localizedDescription)"), window: view.window)
+        // NAS 挂载点在应用目录下，系统 unmountAndEjectDevice 可能不认，直接用 umount
+        let isNAS = AppSettings.nasMounts.contains { NASManager.shared.mountPath(for: $0) == url.path }
+        if isNAS {
+            NASManager.shared.unmountPath(url.path)
+        } else {
+            do {
+                try NSWorkspace.shared.unmountAndEjectDevice(at: url)
+            } catch {
+                Dialog.alert(title: L("推出失败"), message: L("无法推出“\(url.lastPathComponent)”：\(error.localizedDescription)"), window: view.window)
+            }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.rebuild() }
     }

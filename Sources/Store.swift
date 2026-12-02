@@ -271,6 +271,7 @@ enum AppSettings {
     private static let mousecapeThemeChosenKey = "qspacelite.mousecapeThemeChosen"
     private static let fileIconOverridesKey = "qspacelite.fileIconOverrides"
     private static let customIconExtensionsKey = "qspacelite.customIconExtensions"
+    private static let nasMountsKey = "qspacelite.nasMounts"
 
     static var defaultPaneURLs: [URL] {
         let fm = FileManager.default
@@ -387,6 +388,21 @@ enum AppSettings {
         var items = quickAccessItems
         items.removeAll { $0.path == path }
         quickAccessItems = items
+    }
+
+    /// 已配置的 NAS 挂载点（不含密码，密码在 Keychain）
+    static var nasMounts: [NASMount] {
+        get {
+            guard let data = defaults.data(forKey: nasMountsKey),
+                  let items = try? JSONDecoder().decode([NASMount].self, from: data) else { return [] }
+            return items
+        }
+        set {
+            if let data = try? JSONEncoder().encode(newValue) {
+                defaults.set(data, forKey: nasMountsKey)
+            }
+            NotificationCenter.default.post(name: .xspaceCustomPathsChanged, object: nil)
+        }
     }
 
     static var showHiddenFiles: Bool {
