@@ -641,6 +641,9 @@ enum Localization {
         // NAS
         "NAS": "NAS",
         "网络 NAS": "Network NAS",
+        "重命名 NAS": "Rename NAS",
+        "输入新的显示名称，侧边栏与列表会同步更新。": "Enter a new display name. The sidebar and this list will update together.",
+        "选中后点「重命名」可改显示名称": "Select a mount and click Rename to change its display name",
         "添加后可在侧边栏「位置」访问，每 5 秒静默重连": "Added mounts appear under Locations in the sidebar and reconnect silently every 5 seconds",
         "每 5 秒静默连接，密码保存在系统钥匙串": "Reconnects silently every 5 seconds; passwords are stored in the Keychain",
         "添加 NAS": "Add NAS",

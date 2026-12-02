@@ -7,6 +7,7 @@ final class NASSettingsView: NSView {
     private let tableView = NSTableView()
     private let scrollView = NSScrollView()
     private let addButton = NSButton()
+    private let renameButton = NSButton()
     private let removeButton = NSButton()
     private let hintLabel = NSTextField(labelWithString: "")
     private var mounts: [NASMount] = []
@@ -50,13 +51,23 @@ final class NASSettingsView: NSView {
         addButton.action = #selector(addNAS)
         addSubview(addButton)
 
+        renameButton.title = L("重命名")
+        renameButton.bezelStyle = .rounded
+        renameButton.target = self
+        renameButton.action = #selector(renameNAS)
+        addSubview(renameButton)
+
         removeButton.title = L("移除")
         removeButton.bezelStyle = .rounded
         removeButton.target = self
         removeButton.action = #selector(removeNAS)
         addSubview(removeButton)
 
-        hintLabel.stringValue = L("每 5 秒静默连接，密码保存在系统钥匙串")
+        // 双击名称单元格直接改名
+        tableView.doubleAction = #selector(renameNAS)
+        tableView.target = self
+
+        hintLabel.stringValue = L("选中后点「重命名」可改显示名称")
         hintLabel.font = NSFont.systemFont(ofSize: 11)
         hintLabel.textColor = .tertiaryLabelColor
         hintLabel.lineBreakMode = .byTruncatingTail
@@ -67,9 +78,10 @@ final class NASSettingsView: NSView {
         super.layout()
         let w = bounds.width, h = bounds.height
         scrollView.frame = NSRect(x: 0, y: 34, width: w, height: max(0, h - 38))
-        addButton.frame = NSRect(x: 0, y: 4, width: 104, height: 26)
-        removeButton.frame = NSRect(x: 112, y: 4, width: 64, height: 26)
-        hintLabel.frame = NSRect(x: 186, y: 8, width: max(0, w - 186), height: 18)
+        addButton.frame = NSRect(x: 0, y: 4, width: 100, height: 26)
+        renameButton.frame = NSRect(x: 108, y: 4, width: 64, height: 26)
+        removeButton.frame = NSRect(x: 180, y: 4, width: 64, height: 26)
+        hintLabel.frame = NSRect(x: 252, y: 8, width: max(0, w - 252), height: 18)
     }
 
     /// 供外部（布局页重建 / 配置变化）刷新列表
@@ -101,6 +113,35 @@ final class NASSettingsView: NSView {
             }
             sheet.makeKeyAndOrderFront(nil)
         }
+    }
+
+    @objc private func renameNAS() {
+        // 双击时优先用点击行，按钮点击时用选中行
+        let row = tableView.clickedRow >= 0 ? tableView.clickedRow : tableView.selectedRow
+        guard row >= 0, row < mounts.count else { return }
+        let mount = mounts[row]
+
+        let alert = NSAlert()
+        alert.messageText = L("重命名 NAS")
+        alert.informativeText = L("输入新的显示名称，侧边栏与列表会同步更新。")
+        alert.addButton(withTitle: L("确定"))
+        alert.addButton(withTitle: L("取消"))
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = mount.displayName
+        field.font = NSFont.systemFont(ofSize: 13)
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let newName = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !newName.isEmpty, newName != mount.displayName else { return }
+
+        var list = AppSettings.nasMounts
+        if let idx = list.firstIndex(where: { $0.id == mount.id }) {
+            list[idx].displayName = newName
+            AppSettings.nasMounts = list   // setter 会发通知，侧边栏随之刷新
+        }
+        reload()
     }
 
     @objc private func removeNAS() {
