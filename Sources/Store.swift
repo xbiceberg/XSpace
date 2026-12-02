@@ -821,7 +821,7 @@ enum AppSettings {
         set { defaults.set(newValue, forKey: mousecapeAutoApplyKey) }
     }
 
-    /// VNC / 远程桌面兼容：只把 Normal（默认箭头）压成单帧静态图，其余光标保留动画。
+    /// VNC / 远程桌面兼容：把所有光标压成单帧静态图（只取首帧）。
     static var mousecapeVNCStatic: Bool {
         get {
             guard defaults.object(forKey: mousecapeVNCStaticKey) != nil else { return false }

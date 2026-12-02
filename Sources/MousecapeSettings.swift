@@ -130,7 +130,7 @@ enum MousecapeThemes {
     ///
     /// 应用前先把主题补齐（macOS 26 起系统真正读取的是 ArrowS / IBeamS 等新标识，
     /// 缺少这些别名的主题会出现“应用后箭头、文本光标没变”），
-    /// VNC 兼容模式下再把 Normal 箭头压成首帧。
+    /// VNC 兼容模式下再把所有光标压成首帧。
     static func apply(theme url: URL) -> Bool {
         guard let cape = completedCape(at: url) else { return false }
         // 先备份系统原始光标，再注册（本进程注册完系统就再也读不到原图了）
@@ -193,21 +193,13 @@ enum MousecapeThemes {
         NSWorkspace.shared.openApplication(at: helper, configuration: configuration, completionHandler: nil)
     }
 
-    /// Normal（默认箭头）在 macOS 上的标识及其等效别名。VNC 下只有它会被整张 sprite sheet 画出来。
-    private static let normalCursorIdentifiers: Set<String> = [
-        "com.apple.coregraphics.Arrow",
-        "com.apple.coregraphics.ArrowCtx",
-        "com.apple.coregraphics.ArrowS",
-        "com.apple.cursor.24"
-    ]
-
-    /// 只把 Normal 箭头裁成第一帧；其它动画光标原样保留。
+    /// 把所有光标裁成第一帧；原本就是单帧的静态光标原样保留。
+    /// VNC / 远程桌面下动画光标常被画成整张 sprite sheet，静态首帧可避免显示错乱。
     private static func staticCape(from cape: [String: Any]) -> [String: Any] {
         guard let cursors = cape["Cursors"] as? [String: Any] else { return cape }
         var staticCursors: [String: Any] = [:]
         for (identifier, value) in cursors {
-            guard normalCursorIdentifiers.contains(identifier),
-                  var cursor = value as? [String: Any] else {
+            guard var cursor = value as? [String: Any] else {
                 staticCursors[identifier] = value
                 continue
             }
@@ -421,10 +413,10 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
         leftHanded.action = #selector(toggleLeftHanded(_:))
         leftHanded.target = self
         addSubview(leftHanded)
-        let vncStatic = NSButton(checkboxWithTitle: L("VNC 兼容：Normal 箭头静态（仅首帧）"), target: self, action: #selector(toggleVNCStatic(_:)))
+        let vncStatic = NSButton(checkboxWithTitle: L("VNC 兼容：鼠标光标静态（仅首帧）"), target: self, action: #selector(toggleVNCStatic(_:)))
         vncStatic.frame = NSRect(x: 32, y: 70, width: 330, height: 20)
         vncStatic.state = AppSettings.mousecapeVNCStatic ? .on : .off
-        vncStatic.toolTip = L("开启后只有 Normal 默认箭头取第一帧，其它光标仍保留动画。")
+        vncStatic.toolTip = L("开启后所有光标都只取第一帧，不再播放动画。")
         addSubview(vncStatic)
         let launchAtLogin = NSButton(checkboxWithTitle: L("开机自启动 XSpace"), target: self, action: #selector(toggleLaunchAtLogin(_:)))
         launchAtLogin.frame = NSRect(x: 372, y: 70, width: 166, height: 20)
@@ -433,7 +425,7 @@ final class MousecapeSettingsView: NSView, NSTableViewDataSource, NSTableViewDel
         addSubview(launchAtLogin)
         addSubview(note(L("双击主题可逐个更换光标状态的 ANI；「INF → .cape」按右键安装.inf 批量转换并映射光标类型。"),
                         frame: NSRect(x: 32, y: 48, width: 496, height: 16)))
-        addSubview(note(L("自启动 + 自动应用 = 登录后自动换图标；VNC 勾选后仅 Normal 箭头取首帧，其余保留动画。"),
+        addSubview(note(L("自启动 + 自动应用 = 登录后自动换图标；VNC 勾选后所有光标只取首帧。"),
                         frame: NSRect(x: 32, y: 34, width: 496, height: 16)))
         addSubview(note(L("核心代码：Alex Zielenski / Mousecape（个人非商业用途）；转换与界面为 XSpace 自研。"),
                         frame: NSRect(x: 32, y: 20, width: 496, height: 16)))
