@@ -1754,8 +1754,24 @@ enum FileOperations {
         try FileManager.default.removeItem(at: src)
     }
 
-    /// 根据是否 SMB 挂载点选择实现。传 state 时始终走流式复制以获得进度。
+    /// 两个路径是否在同一卷。目标路径可能还不存在，所以用它的父目录判断。
+    private static func sameVolume(_ lhs: URL, _ rhsParent: URL) -> Bool {
+        var a = stat(), b = stat()
+        guard stat(lhs.path, &a) == 0, stat(rhsParent.path, &b) == 0 else { return false }
+        return a.st_dev == b.st_dev
+    }
+
+    /// 根据是否同卷 / SMB 挂载点选择实现。
+    /// 同卷移动是目录项 rename，瞬间完成、不搬运字节；跨卷移动才需要流式复制后删除源。
+    /// 注意：以前只要带 progress state 就一律流式复制，导致同磁盘大文件「移动」实际变成复制，很慢。
     static func moveOrCopy(_ src: URL, to dst: URL, move: Bool, state: CopyProgressState? = nil) throws {
+        if move && !isSMBPath(src) && !isSMBPath(dst) &&
+            sameVolume(src, dst.deletingLastPathComponent()) {
+            try FileManager.default.moveItem(at: src, to: dst)
+            // rename 不产生逐块进度，完成后一次性补齐，让进度窗直接到 100%
+            if let state { state.add(recursiveSize(of: dst)) }
+            return
+        }
         if state != nil || isSMBPath(dst) || isSMBPath(src) {
             try copyRobust(from: src, to: dst, state: state)
             if move { try FileManager.default.removeItem(at: src) }
