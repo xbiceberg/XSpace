@@ -1885,8 +1885,8 @@ enum FileOperations {
 
     /// 是否值得显示进度窗口：总量 >= 4MB 才弹（小文件瞬时完成，弹窗反而打扰）
     private static let progressThreshold: Int64 = 4 * 1024 * 1024
-    /// 同卷移动只是目录项 rename，几乎瞬时完成；50MB 以内不必弹进度窗
-    private static let instantMoveThreshold: Int64 = 50 * 1024 * 1024
+    /// 单个小文件（非文件夹）的复制/移动：50MB 以内静默执行，不弹进度窗
+    private static let smallFileThreshold: Int64 = 50 * 1024 * 1024
 
     static func copyItems(_ urls: [URL], into directory: URL, move: Bool = false, replace: Bool = false) -> [URL] {
         // 只读卷上的文件不能移动，整批降级为复制，避免“操作不允许”报错
@@ -1921,14 +1921,17 @@ enum FileOperations {
         }
 
         let totalBytes = plans.reduce(Int64(0)) { $0 + $1.size }
-        // 同卷、非 SMB 的移动是 rename，不搬运字节；小文件瞬间完成，弹进度窗只会一闪而过打扰用户。
-        // 跨卷 / SMB 仍是真实流式复制，保持原有 4MB 门槛照常显示进度。
-        let isInstantMove = effectiveMove && !plans.isEmpty && totalBytes <= instantMoveThreshold &&
+        // 同卷、非 SMB 的移动是目录项 rename，不搬运字节：无论多大都瞬间完成，不必弹进度窗。
+        let isInstantMove = effectiveMove && !plans.isEmpty &&
             plans.allSatisfy { plan in
                 !isSMBPath(plan.source) && !isSMBPath(plan.destination) &&
                 sameVolume(plan.source, plan.destination.deletingLastPathComponent())
             }
-        let showProgress = !isInstantMove && totalBytes >= progressThreshold && !plans.isEmpty
+        // 单个小文件（非文件夹）的复制/移动，即使跨卷也很快，同样静默执行。
+        let isSingleSmallFile = plans.count == 1 && totalBytes <= smallFileThreshold &&
+            (try? plans[0].source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == false
+        let showProgress = !isInstantMove && !isSingleSmallFile &&
+            totalBytes >= progressThreshold && !plans.isEmpty
 
         var results: [URL] = []
         var pairs: [(source: URL, destination: URL)] = []
