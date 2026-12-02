@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import Darwin
 import CoreImage
 import CoreGraphics
 import CryptoKit
@@ -1693,8 +1694,14 @@ enum FileOperations {
         return FileManager.default.fileExists(atPath: info.point + "/.Trashes", isDirectory: &isDir)
     }
 
-    /// 流式复制单个文件（绕开 FileManager.copyItem）
-    private static func streamFile(from src: URL, to dst: URL) throws {
+    /// 复制被用户取消
+    static let copyCancelledError = NSError(domain: "FileOperations", code: 99,
+                                             userInfo: [NSLocalizedDescriptionKey: "已取消"])
+
+    /// 流式复制单个文件（绕开 FileManager.copyItem）。
+    /// 传入 state 时逐块累计进度并响应暂停/取消；完成后用 copyfile 补元数据（修改时间/权限/扩展属性）。
+    private static func streamFile(from src: URL, to dst: URL, state: CopyProgressState? = nil) throws {
+        if let state, !state.waitIfPaused() { throw copyCancelledError }
         let input = InputStream(url: src)
         let output = OutputStream(url: dst, append: false)
         guard let input, let output else { throw NSError(domain: "FileOperations", code: 1) }
@@ -1702,6 +1709,7 @@ enum FileOperations {
         defer { input.close(); output.close() }
         var buffer = [UInt8](repeating: 0, count: 256 * 1024)
         while input.hasBytesAvailable {
+            if let state, !state.waitIfPaused() { throw copyCancelledError }
             let n = input.read(&buffer, maxLength: buffer.count)
             if n == 0 { break }
             if n < 0 { throw input.streamError ?? NSError(domain: "FileOperations", code: 2) }
@@ -1711,12 +1719,17 @@ enum FileOperations {
                 if w <= 0 { throw output.streamError ?? NSError(domain: "FileOperations", code: 3) }
                 written += w
             }
+            state?.add(Int64(written))
         }
         if let err = output.streamError { throw err }
+        // 流式写入不携带元数据，用 copyfile 只补元数据（不传 DATA，瞬间完成）
+        _ = src.path.withCString { s in dst.path.withCString { t in
+            copyfile(s, t, nil, UInt32(COPYFILE_METADATA))
+        } }
     }
 
     /// 递归复制（文件/目录/符号链接），不依赖 FileManager.copyItem
-    private static func copyRobust(from src: URL, to dst: URL) throws {
+    private static func copyRobust(from src: URL, to dst: URL, state: CopyProgressState? = nil) throws {
         let fm = FileManager.default
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: src.path, isDirectory: &isDir) else {
@@ -1726,12 +1739,12 @@ enum FileOperations {
             try fm.createDirectory(at: dst, withIntermediateDirectories: true, attributes: nil)
             let children = try fm.contentsOfDirectory(at: src, includingPropertiesForKeys: nil, options: [])
             for child in children {
-                try copyRobust(from: child, to: dst.appendingPathComponent(child.lastPathComponent))
+                try copyRobust(from: child, to: dst.appendingPathComponent(child.lastPathComponent), state: state)
             }
         } else if let link = try? fm.destinationOfSymbolicLink(atPath: src.path) {
             try? fm.createSymbolicLink(atPath: dst.path, withDestinationPath: link)
         } else {
-            try streamFile(from: src, to: dst)
+            try streamFile(from: src, to: dst, state: state)
         }
     }
 
@@ -1741,16 +1754,36 @@ enum FileOperations {
         try FileManager.default.removeItem(at: src)
     }
 
-    /// 根据是否 SMB 挂载点选择实现
-    static func moveOrCopy(_ src: URL, to dst: URL, move: Bool) throws {
-        if isSMBPath(dst) || isSMBPath(src) {
-            try copyRobust(from: src, to: dst)
+    /// 根据是否 SMB 挂载点选择实现。传 state 时始终走流式复制以获得进度。
+    static func moveOrCopy(_ src: URL, to dst: URL, move: Bool, state: CopyProgressState? = nil) throws {
+        if state != nil || isSMBPath(dst) || isSMBPath(src) {
+            try copyRobust(from: src, to: dst, state: state)
             if move { try FileManager.default.removeItem(at: src) }
         } else if move {
             try FileManager.default.moveItem(at: src, to: dst)
         } else {
             try FileManager.default.copyItem(at: src, to: dst)
         }
+    }
+
+    /// 递归统计目录/文件的总字节数（用于进度百分比分母）；读取失败的文件按 0 计
+    static func recursiveSize(of url: URL) -> Int64 {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return 0 }
+        if !isDir.boolValue {
+            return Int64((try? fm.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0)
+        }
+        var total: Int64 = 0
+        let keys: [URLResourceKey] = [.fileSizeKey, .isDirectoryKey, .isSymbolicLinkKey]
+        guard let enumerator = fm.enumerator(at: url, includingPropertiesForKeys: keys,
+                                              options: [.skipsHiddenFiles], errorHandler: nil) else { return 0 }
+        for case let file as URL in enumerator {
+            let values = try? file.resourceValues(forKeys: Set(keys))
+            if values?.isDirectory == true || values?.isSymbolicLink == true { continue }
+            total += Int64(values?.fileSize ?? 0)
+        }
+        return total
     }
 
     static func uniqueURL(for url: URL) -> URL {
@@ -1825,58 +1858,130 @@ enum FileOperations {
         ((try? url.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly) == true
     }
 
+    /// 单次复制计划（主线程完成冲突决策后生成，后台只负责执行字节搬运）
+    private struct CopyPlan {
+        let source: URL
+        let destination: URL
+        let deduplicate: Bool
+        let overwrite: Bool
+        let size: Int64
+    }
+
+    /// 是否值得显示进度窗口：总量 >= 4MB 才弹（小文件瞬时完成，弹窗反而打扰）
+    private static let progressThreshold: Int64 = 4 * 1024 * 1024
+
     static func copyItems(_ urls: [URL], into directory: URL, move: Bool = false, replace: Bool = false) -> [URL] {
         // 只读卷上的文件不能移动，整批降级为复制，避免“操作不允许”报错
         let effectiveMove = move && !urls.contains { isOnReadOnlyVolume($0) }
-        var results: [URL] = []
-        var pairs: [(source: URL, destination: URL)] = []
-        // 内容一致被删掉的来源：撤销时需要从保留的那一份再复制回来
-        var identicalDedup: [(source: URL, kept: URL)] = []
+
+        // ===== 阶段 1：主线程完成所有冲突决策，生成执行计划 =====
+        var plans: [CopyPlan] = []
         for url in urls {
             let desired = directory.appendingPathComponent(url.lastPathComponent)
-            // 拖回它已经在的目录（等于原地不动）直接跳过：否则会被当成“同名且内容一致”，
-            // 走重复文件合并逻辑把来源删掉，看起来就是文件凭空消失。
+            // 拖回它已经在的目录（等于原地不动）直接跳过
             if effectiveMove && desired.standardizedFileURL == url.standardizedFileURL { continue }
             var destination = desired
             var deduplicate = false
             var skip = false
-            var overwrite = replace // 外部显式要求替换时保持原行为
+            var overwrite = replace
 
             if effectiveMove && !replace && FileManager.default.fileExists(atPath: desired.path) {
-                // 移动且目标已有同名：走冲突决策（哈希对比 / 三选一）
                 switch resolveMoveConflict(source: url, destination: desired) {
-                case .identical:
-                    deduplicate = true
-                case .replaceExisting:
-                    overwrite = true // 删掉已有目标，再移动过来
-                case .useDestination(let unique):
-                    destination = unique
-                case .skip:
-                    skip = true
+                case .identical:              deduplicate = true
+                case .replaceExisting:       overwrite = true
+                case .useDestination(let u): destination = u
+                case .skip:                  skip = true
                 }
             } else if !replace {
                 destination = uniqueURL(for: destination)
             }
             if skip { continue }
+            // 去重项不搬运字节，大小为 0
+            let size = deduplicate ? 0 : recursiveSize(of: url)
+            plans.append(CopyPlan(source: url, destination: destination,
+                                  deduplicate: deduplicate, overwrite: overwrite, size: size))
+        }
 
+        let totalBytes = plans.reduce(Int64(0)) { $0 + $1.size }
+        let showProgress = totalBytes >= progressThreshold && plans.count > 0
+
+        var results: [URL] = []
+        var pairs: [(source: URL, destination: URL)] = []
+        var identicalDedup: [(source: URL, kept: URL)] = []
+        var failures: [String] = []
+
+        // 执行一个计划项（纯字节搬运，不含 UI），供带/不带进度两条路径共用
+        func execute(_ plan: CopyPlan, state: CopyProgressState?) -> Bool {
+            if plan.deduplicate {
+                try? FileManager.default.removeItem(at: plan.source)
+                identicalDedup.append((plan.source, plan.destination))
+                results.append(plan.destination)
+                return true
+            }
             do {
-                if deduplicate {
-                    // 内容完全一致：删掉来源，只保留目标已有的那一份
-                    try FileManager.default.removeItem(at: url)
-                    identicalDedup.append((url, desired))
-                    results.append(desired)
-                } else {
-                    if FileManager.default.fileExists(atPath: destination.path) && overwrite {
-                        try FileManager.default.removeItem(at: destination)
-                    }
-                    try FileOperations.moveOrCopy(url, to: destination, move: effectiveMove)
-                    results.append(destination)
-                    pairs.append((url, destination))
+                if FileManager.default.fileExists(atPath: plan.destination.path) && plan.overwrite {
+                    try FileManager.default.removeItem(at: plan.destination)
                 }
+                try FileOperations.moveOrCopy(plan.source, to: plan.destination,
+                                              move: effectiveMove, state: state)
+                results.append(plan.destination)
+                pairs.append((plan.source, plan.destination))
+                return true
             } catch {
-                Dialog.alert(title: L("操作失败"), message: "\(url.lastPathComponent)：\(error.localizedDescription)")
+                if (error as NSError).code == copyCancelledError.code {
+                    // 用户取消：清理半成品目标，源文件保持不动
+                    try? FileManager.default.removeItem(at: plan.destination)
+                    return false
+                }
+                failures.append("\(plan.source.lastPathComponent)：\(error.localizedDescription)")
+                return true
             }
         }
+
+        if showProgress {
+            // ===== 阶段 2a：带进度窗口（后台搬运 + 嵌套 runloop 保持 UI 响应）=====
+            let state = CopyProgressState()
+            let sourceLabel = plans.first?.source.deletingLastPathComponent().lastPathComponent ?? L("项目")
+            let controller = CopyProgressWindowController(state: state, totalBytes: totalBytes,
+                                                          source: sourceLabel,
+                                                          destination: directory.lastPathComponent,
+                                                          move: effectiveMove, itemCount: plans.count)
+            controller.show()
+            var finished = false
+            DispatchQueue.global(qos: .userInitiated).async {
+                var cancelled = false
+                for (index, plan) in plans.enumerated() {
+                    if state.isCancelled { cancelled = true; break }
+                    state.setCurrentFile(plan.source.lastPathComponent, index: index)
+                    if !execute(plan, state: state) { cancelled = true; break }
+                }
+                DispatchQueue.main.async {
+                    controller.finish(success: !cancelled)
+                    // 停留一小会儿让用户看到 100%，再自动关闭
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                        controller.closeWindow()
+                    }
+                    finished = true
+                }
+            }
+            // 主线程跑嵌套 runloop：进度刷新、暂停、取消都能响应
+            let deadline = Date().addingTimeInterval(3600)
+            while !finished {
+                RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05))
+                if Date() > deadline { break }
+            }
+        } else {
+            // ===== 阶段 2b：小文件直接在主线程执行（保持原行为）=====
+            for plan in plans {
+                _ = execute(plan, state: nil)
+            }
+        }
+
+        if !failures.isEmpty {
+            Dialog.alert(title: L("操作失败"), message: failures.joined(separator: "\n"))
+        }
+
+        // ===== 阶段 3：撤销记录 =====
         let total = pairs.count + identicalDedup.count
         if total > 0 {
             let verb = effectiveMove ? L("移动") : L("复制")
@@ -1888,7 +1993,6 @@ enum FileOperations {
                         _ = UndoIO.remove(pair.destination)
                     }
                 }
-                // 哈希一致而被删除的来源：从保留的目标复制回去，恢复原状
                 for pair in identicalDedup.reversed() {
                     guard !FileManager.default.fileExists(atPath: pair.source.path),
                           FileManager.default.fileExists(atPath: pair.kept.path) else { continue }
