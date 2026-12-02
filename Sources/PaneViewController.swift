@@ -470,10 +470,12 @@ final class IconGridLayout: NSCollectionViewLayout {
         return attributes
     }
 
-    /// 窗格宽度变化才需要重排列数；纵向滚动不重排
+    /// 宽度变化要重排列数；高度变化（进出全屏）要重算内容高度。
+    /// 只看 origin 的纵向滚动不重排。
     override func shouldInvalidateLayout(forBoundsChange newBounds: NSRect) -> Bool {
         guard let collectionView else { return false }
         return abs(newBounds.width - collectionView.bounds.width) > 0.5
+            || abs(newBounds.height - collectionView.bounds.height) > 0.5
     }
 }
 
@@ -1071,8 +1073,20 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         button.contentTintColor = highlighted ? .controlAccentColor : .labelColor
     }
 
+    /// contentView.bounds 的 origin 是当前滚动位置，不能直接拿来当 documentView 的 frame：
+    /// 窗口尺寸变化（尤其是进出全屏）时若带着非零滚动偏移写回 frame，随后滚动位置被夹回 0，
+    /// 文档视图就会停在 y=偏移处——顶部出现一条空白，且那一块点不到任何文件。
+    /// documentView 的 frame origin 必须始终是 (0, 0)，滚动只由 clipView 的 bounds 负责。
+    private func fitDocumentView(_ document: NSView, minimumHeight: CGFloat = 0) {
+        let visible = scrollView.contentView.bounds
+        let frame = NSRect(x: 0, y: 0,
+                           width: visible.width,
+                           height: max(visible.height, minimumHeight))
+        if document.frame != frame { document.frame = frame }
+    }
+
     private func configureTableView() {
-        tableView.frame = scrollView.bounds
+        fitDocumentView(tableView)
         tableView.onActivate = { [weak self] in self?.activate() }
         tableView.onDoubleClickRow = { [weak self] row in self?.openItem(at: row) }
         tableView.onSingleClickRow = { [weak self] row, wasSelected, _ in
@@ -1314,14 +1328,15 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         if isList {
             collectionView.removeFromSuperview()
             scrollView.documentView = tableView
-            tableView.frame = scrollView.contentView.bounds
+            fitDocumentView(tableView)
             lastListPaneWidth = 0
             updateListColumnWidthsIfNeeded(force: true)
             tableView.reloadData()
         } else {
             tableView.removeFromSuperview()
             scrollView.documentView = collectionView
-            collectionView.frame = scrollView.contentView.bounds
+            fitDocumentView(collectionView,
+                            minimumHeight: collectionView.collectionViewLayout?.collectionViewContentSize.height ?? 0)
             collectionView.reloadData()
         }
         setActionButton(iconModeButton, highlighted: !isList)
@@ -1420,10 +1435,11 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         if viewMode == .list {
             // 文档视图宽度必须取「滚动视图可见区（clip view）」，用 scrollView.bounds
             // 会把传统滚动条那 15pt 也算进去，内容比可见区宽，右侧一列会被裁掉。
-            tableView.frame = scrollView.contentView.bounds
+            fitDocumentView(tableView)
             updateListColumnWidthsIfNeeded()
         } else {
-            collectionView.frame = scrollView.contentView.bounds
+            fitDocumentView(collectionView,
+                            minimumHeight: collectionView.collectionViewLayout?.collectionViewContentSize.height ?? 0)
             // 窗格宽度变化后重新计算列数，让每一行尽量排满
             let gridWidth = collectionView.bounds.width
             if abs(gridWidth - lastGridWidth) > 1 {
