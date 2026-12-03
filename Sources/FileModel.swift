@@ -4,6 +4,51 @@ import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
 
+/// 系统 UTI 对部分扩展名（典型如 .mkv）只给出动态 UTI，localizedDescription 为 nil；
+/// 某些网络卷上的 .mp4 也会拿到这种无描述的 UTI。此时不能笼统显示“文件”，
+/// 否则隐藏后缀名后类型列失去辨识度，退化为清一色“文件”。
+enum FileKindResolver {
+    private static let videoExtensions: Set<String> = [
+        "3gp", "avi", "dat", "divx", "flv", "mkv", "mod", "mov",
+        "mp4", "mpeg", "mpg", "rm", "rmvb", "swf", "ts", "vob", "wmv"
+    ]
+    private static let audioExtensions: Set<String> = [
+        "aac", "ac3", "ape", "dts", "flac", "m3u", "m3u8", "m4a",
+        "mp2", "mp3", "ogg", "wav", "wma"
+    ]
+    private static let subtitleExtensions: Set<String> = ["ass", "srt", "sub"]
+    private static let imageExtensions: Set<String> = [
+        "bmp", "gif", "heic", "heif", "ico", "jpeg", "jpg", "png", "tif", "tiff", "webp"
+    ]
+    private static let documentExtensions: Set<String> = [
+        "doc", "docx", "pdf", "ppt", "pptx", "txt", "xls", "xlsx"
+    ]
+
+    /// 仅在系统 UTI 没有可读描述时调用：用原始扩展名给出具体类型，
+    /// 这样即使界面隐藏了后缀，列表的“类型”列仍可区分 mp4 / mkv / zip 等。
+    static func fallbackDescription(for rawExtension: String) -> String {
+        let ext = rawExtension.lowercased()
+        guard !ext.isEmpty else { return L("文件") }
+        let upper = ext.uppercased()
+        if videoExtensions.contains(ext) { return upper + " " + L("视频") }
+        if audioExtensions.contains(ext) { return upper + " " + L("音频") }
+        if subtitleExtensions.contains(ext) { return upper + " " + L("字幕") }
+        if FileIconCatalog.archiveExtensions.contains(ext) { return upper + " " + L("压缩包") }
+        if imageExtensions.contains(ext) { return upper + " " + L("图像") }
+        if documentExtensions.contains(ext) {
+            switch ext {
+            case "pdf": return "PDF " + L("文档")
+            case "doc", "docx": return "Word " + L("文档")
+            case "xls", "xlsx": return "Excel " + L("表格")
+            case "ppt", "pptx": return L("演示文稿")
+            default: return upper + " " + L("文档")
+            }
+        }
+        if ext == "dmg" { return "DMG " + L("磁盘映像") }
+        return upper + " " + L("文件")
+    }
+}
+
 struct FileItem: Identifiable, Hashable {
     let url: URL
     let name: String
@@ -67,8 +112,13 @@ struct FileItem: Identifiable, Hashable {
             if let values = try? url.resourceValues(forKeys: [.typeIdentifierKey]) {
                 typeIdentifier = values.typeIdentifier
             }
-            let type = UTType(typeIdentifier ?? "") ?? UTType(filenameExtension: url.pathExtension) ?? .data
-            self.kind = type.localizedDescription ?? L("文件")
+            let type = UTType(typeIdentifier ?? "") ?? UTType(filenameExtension: url.pathExtension)
+            if let description = type?.localizedDescription, !description.isEmpty {
+                self.kind = description
+            } else {
+                // 动态 UTI 没有描述时按原始后缀给出具体类型（mkv / 网络卷上的 mp4 等）
+                self.kind = FileKindResolver.fallbackDescription(for: url.pathExtension)
+            }
         }
         self.icon = IconCache.icon(for: url, isDirectory: self.isDirectory)
         // 命中缓存才给缩略图，未命中留空由界面异步补齐
